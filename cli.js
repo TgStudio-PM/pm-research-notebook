@@ -7,6 +7,7 @@ const Notebook = require('./notebook');
 const Proposals = require('./proposals');
 const help = `需求调研笔记 · 本地命令行
   node cli.js init <调研题目> <新笔记.json> <材料.txt或.md> [...]
+  node cli.js init-git <调研题目> <新笔记.json> <本地仓库> <提交或标签> <仓库内文档路径> [...]
   node cli.js list <笔记.json>
   node cli.js prepare <笔记.json> <调研任务.md> <材料编号> [...]
   node cli.js preview <笔记.json> <候选.json> [--task 调研任务.md]
@@ -96,6 +97,16 @@ async function main(argv) {
     console.log('已创建 ' + dest + '，含 ' + book.sources.length + ' 份材料。');
     return;
   }
+  if (command === 'init-git') {
+    count(args, 5, Infinity);
+    const [title, dest, repo, ref, ...paths] = args;
+    const book = Notebook.empty();
+    book.title = title;
+    book.sources = await require('./git-sources').readSources(repo, ref, paths);
+    await write(dest, stringify(Notebook.validate(book)), replace);
+    console.log('已从提交 ' + book.sources[0].origin.commit + ' 创建 ' + dest);
+    return;
+  }
   if (!['list', 'prepare', 'preview', 'add', 'brief', 'rules'].includes(command))
     throw Error('未知命令 ' + command);
   const limits = {
@@ -111,7 +122,15 @@ async function main(argv) {
   if (command === 'list') {
     console.log(book.title + ' · ' + book.findings.length + ' 条判断');
     for (const s of book.sources)
-      console.log(s.id + '\t' + s.name + '\t' + s.text.split('\n').length + ' 行');
+      console.log(
+        s.id +
+          '\t' +
+          s.name +
+          '\t' +
+          s.text.split('\n').length +
+          ' 行' +
+          (s.origin ? '\t' + Notebook.originLabel(s) : '')
+      );
     return;
   }
   if (command === 'prepare') {

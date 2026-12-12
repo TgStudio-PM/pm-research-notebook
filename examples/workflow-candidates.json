@@ -1,0 +1,61 @@
+{
+  "schema": 2,
+  "question": "接收版与候选版结果不同，哪些验收点可以签收？",
+  "scope": {
+    "sourceIds": [
+      "S1",
+      "S2"
+    ],
+    "sha256": "b2265c5a15f126b067f74c12c6d4986f5c0d005de2de8998c564912f3c9b2149"
+  },
+  "proposals": [
+    {
+      "claim": "两个验收点已明确可以分别验收时，接收方可先签收有实测结果的一项，另一项继续在原事项复验。",
+      "followUp": "本次需求把清单与详情约定为分别验收，还是必须整条路径通过？",
+      "citations": [
+        {
+          "sourceId": "S1",
+          "line": 88,
+          "quote": "可以分别验收。",
+          "role": "context"
+        },
+        {
+          "sourceId": "S1",
+          "line": 92,
+          "quote": "可签收清单这一项，保留入口、版本与结果。",
+          "role": "supports"
+        },
+        {
+          "sourceId": "S1",
+          "line": 93,
+          "quote": "详情留在原事项。",
+          "role": "supports"
+        },
+        {
+          "sourceId": "S1",
+          "line": 95,
+          "quote": "若原需求要求整条路径成功才算完成，局部通过只记进度，整条路径验过后再签收。",
+          "role": "challenges"
+        }
+      ]
+    },
+    {
+      "claim": "候选版本通过、接收方仍在旧版时，应把切换版本及从接收入口重验列为待办。",
+      "followUp": "由谁确认接收方已切换？用哪个入口和同一条记录复验？",
+      "citations": [
+        {
+          "sourceId": "S2",
+          "line": 27,
+          "quote": "接收方仍用 A，待开发对接人切换后由 QA 重验。",
+          "role": "supports"
+        },
+        {
+          "sourceId": "S1",
+          "line": 93,
+          "quote": "QA 从接收方同一行重开详情，同时回看共用退回数据的清单。",
+          "role": "supports"
+        }
+      ]
+    }
+  ]
+}

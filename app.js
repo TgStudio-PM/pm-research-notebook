@@ -103,6 +103,8 @@ function renderHistory(f) {
 }
 function renderRevision() {
   const next = source();
+  el('sourceOrigin').hidden = !next?.origin;
+  el('sourceOrigin').textContent = next?.origin ? '仓库来源　' + Notebook.originLabel(next) : '';
   el('revisionPanel').hidden = !next?.revisionOf;
   if (!next?.revisionOf) return;
   const previous = book.sources.find((s) => s.id === next.revisionOf);

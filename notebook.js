@@ -3,6 +3,19 @@
   'use strict';
   const empty = () => ({ schema: 1, title: '需求调研', sources: [], findings: [] });
   const labels = { supports: '支持', challenges: '反例', context: '背景' };
+  function repoPath(value) {
+    if (
+      typeof value !== 'string' ||
+      /^[a-z]:/i.test(value) ||
+      /[\\\u0000-\u001f\u007f]/.test(value) ||
+      value.split('/').some((part) => !part || part === '.' || part === '..')
+    )
+      throw Error('材料路径须为仓库内使用正斜线的相对路径');
+    return value;
+  }
+  function originLabel(s) {
+    return s?.origin ? s.origin.path + ' @ ' + s.origin.commit : '';
+  }
   function required(value, label) {
     if (typeof value !== 'string' || !value.trim()) throw Error('请填写' + label);
     return value;
@@ -25,6 +38,15 @@
       required(s.id, '材料编号');
       required(s.name, '材料名称');
       required(s.text, '材料正文');
+      if (s.origin !== undefined) {
+        if (
+          s.origin?.kind !== 'git' ||
+          typeof s.origin.commit !== 'string' ||
+          !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(s.origin.commit)
+        )
+          throw Error('Git 材料缺少完整提交号');
+        repoPath(s.origin.path);
+      }
       if (s.text.includes('\r')) throw Error('材料换行须使用 LF');
       if (sources.has(s.id)) throw Error('材料编号重复');
       sources.set(s.id, s);
@@ -211,7 +233,8 @@
             a +
             '–' +
             b +
-            ' 行',
+            ' 行' +
+            (s.origin ? ' · ' + single(originLabel(s)) : ''),
           '',
           ...c.quote.split('\n').map((line) => '> ' + escape(line)),
           ''
@@ -246,7 +269,18 @@
         .map((c) => {
           const s = byId.get(c.source),
             [a, b] = lines(s, c.start, c.end);
-          return labels[c.role] + ' / ' + s.name + ' L' + a + '–' + b + '「' + c.quote + '」';
+          return (
+            labels[c.role] +
+            ' / ' +
+            (s.origin ? originLabel(s) : s.name) +
+            ' L' +
+            a +
+            '–' +
+            b +
+            '「' +
+            c.quote +
+            '」'
+          );
         })
         .join('；');
       out.push(
@@ -258,6 +292,8 @@
     return out.join('\n') + '\n';
   }
   const api = {
+    repoPath,
+    originLabel,
     empty,
     validate,
     labels,

@@ -16,7 +16,15 @@
   async function scopeFor(book, ids) {
     const chosen = selected(book, ids);
     const bytes = new TextEncoder().encode(
-      JSON.stringify([book.title, chosen.map((s) => [s.id, s.name, s.text])])
+      JSON.stringify([
+        book.title,
+        chosen.map((s) => [
+          s.id,
+          s.name,
+          s.text,
+          ...(s.origin ? [s.origin.commit, s.origin.path] : []),
+        ]),
+      ])
     );
     const cryptoApi =
       typeof module !== 'undefined' && module.exports
@@ -89,6 +97,7 @@
           sources: chosen.map((s) => ({
             sourceId: s.id,
             name: s.name,
+            ...(s.origin ? { origin: s.origin } : {}),
             lines: s.text.split('\n').map((text, i) => ({ line: i + 1, text })),
           })),
         },

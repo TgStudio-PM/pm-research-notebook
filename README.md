@@ -49,4 +49,17 @@ node cli.js prepare notebook.json research-task.md S1 S2
 
 页面使用原生 HTML、CSS 和 JavaScript，无需构建、服务端或密钥。Node.js 20+ 可运行 `node --test` 复验检索、引文还原和导入校验。
 
+### 从工作流仓库的一次真实提交开始
+
+已有 Git 仓库中的评审材料，可用 `init-git` 将某次提交的文本读入笔记。每份快照保留仓库内路径和完整提交号，评审稿、已确认规则的引用和 Agent 任务也保留版本位置。命令从 Git 对象读取，当前工作区可以继续保留未提交修改。
+
+将 [PM-product-workflow](https://github.com/TgStudio-PM/PM-product-workflow) 克隆到本项目同级目录，执行以下命令。示例的两个判断都留为待确认。第一个同时引用「可以分别签收」的条件，以及「必须整条路径通过」的例外。第二个从工作流指南和模块模板里核对接收方切换版本后的复验责任。
+
+```sh
+node cli.js init-git "接收版与候选版结果不同，哪些验收点可以签收？" workflow.json ../PM-product-workflow 5c9a991dba262d1660a531ab4639838299028353 docs/product/PROTOTYPE_ITERATION.md templates/module/CURRENT.md
+node cli.js prepare workflow.json workflow-task.md S1 S2
+node cli.js preview workflow.json examples/workflow-candidates.json --task workflow-task.md
+node cli.js add workflow.json examples/workflow-candidates.json reviewed-workflow.json --task workflow-task.md
+```
+
 可在 [PM-product-workflow](https://github.com/TgStudio-PM/PM-product-workflow) 的「明确需求、查影响」阶段使用。项目采用 [MIT 许可证](LICENSE)。

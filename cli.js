@@ -9,8 +9,8 @@ const help = `需求调研笔记 · 本地命令行
   node cli.js init <调研题目> <新笔记.json> <材料.txt或.md> [...]
   node cli.js list <笔记.json>
   node cli.js prepare <笔记.json> <调研任务.md> <材料编号> [...]
-  node cli.js preview <笔记.json> <候选.json>
-  node cli.js add <笔记.json> <候选.json> <新笔记.json>
+  node cli.js preview <笔记.json> <候选.json> [--task 调研任务.md]
+  node cli.js add <笔记.json> <候选.json> <新笔记.json> [--task 调研任务.md]
   node cli.js brief <笔记.json> <评审稿.md>
   node cli.js rules <笔记.json> <业务规则.md>
 
@@ -80,6 +80,11 @@ async function main(argv) {
   }
   const replace = rest.at(-1) === '--replace';
   const args = replace ? rest.slice(0, -1) : rest;
+  let expected;
+  if (['preview', 'add'].includes(command) && args.at(-2) === '--task') {
+    expected = Proposals.readScope(await read(args.pop()));
+    args.pop();
+  }
   if (command === 'init') {
     count(args, 3, Infinity);
     const [title, dest, ...files] = args,
@@ -113,7 +118,7 @@ async function main(argv) {
     const ids = args.slice(2);
     if (ids.some((id) => !book.sources.some((s) => s.id === id)))
       throw Error('选择了不存在的材料编号，请先用 list 核对');
-    await write(args[1], Proposals.task(book, ids), replace);
+    await write(args[1], await Proposals.task(book, ids), replace);
     console.log('已写入任务 ' + args[1]);
     return;
   }
@@ -123,7 +128,15 @@ async function main(argv) {
     console.log('已写入 ' + args[1]);
     return;
   }
-  const candidates = Proposals.preview(book, await json(args[1]));
+  const response = await json(args[1]);
+  const candidates = await Proposals.preview(book, response, expected);
+  console.log(
+    response.schema === 1
+      ? '旧版候选，仅核对题目与逐字引文。'
+      : expected
+        ? '已匹配所选调研任务与材料快照。'
+        : '已核对候选声明的材料快照。'
+  );
   if (command === 'preview') {
     console.log('可纳入 ' + candidates.length + ' 条新增候选。');
     for (const [index, f] of candidates.entries()) {

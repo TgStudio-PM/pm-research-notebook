@@ -1,6 +1,12 @@
 {
-  "schema": 1,
+  "schema": 2,
   "question": "样书借阅 · 续借记录如何保留",
+  "scope": {
+    "sourceIds": [
+      "s2"
+    ],
+    "sha256": "7184b0df4847fd111c81013d6221cea99977c244085d85e8429de3469a2732c6"
+  },
   "proposals": [
     {
       "claim": "柜台走查已观察到跨馆归还使用独立转交流水。",

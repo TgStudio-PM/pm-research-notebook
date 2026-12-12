@@ -8,6 +8,7 @@ let book = Notebook.empty(),
   storageBlocked = false;
 let storageBaseline = null;
 let proposals = [];
+let previewRequest = 0;
 const msg = (text) => {
   el('status').textContent = text;
 };
@@ -220,30 +221,49 @@ function renderTaskSources() {
   if (!book.sources.length) el('taskSources').textContent = '添加材料后可选择本次调研范围。';
 }
 function clearProposals() {
+  previewRequest++;
   proposals = [];
   el('proposalPreview').replaceChildren();
   el('acceptProposals').hidden = true;
 }
-el('taskDownload').onclick = () => {
+el('taskDownload').onclick = async () => {
   if (!savedForAction()) return;
   try {
     const ids = Array.from(
       el('taskSources').querySelectorAll('input:checked'),
       (node) => node.value
     );
-    download('research-task.md', 'text/markdown;charset=utf-8', ResearchProposals.task(book, ids));
+    download(
+      'research-task.md',
+      'text/markdown;charset=utf-8',
+      await ResearchProposals.task(book, ids)
+    );
     msg('已生成本轮调研任务，包含 ' + ids.length + ' 份材料。');
   } catch (error) {
     msg(error.message);
   }
 };
 el('pickProposals').onclick = () => el('proposalFile').click();
+el('originalTask').onchange = () => {
+  clearProposals();
+  el('clearTask').hidden = !el('originalTask').files.length;
+};
+el('clearTask').onclick = () => {
+  el('originalTask').value = '';
+  el('originalTask').onchange();
+};
 el('proposalFile').onchange = async () => {
   const file = el('proposalFile').files[0];
   if (!file) return;
   clearProposals();
+  const request = previewRequest;
   try {
-    proposals = ResearchProposals.preview(book, JSON.parse(await file.text()));
+    const original = el('originalTask').files[0];
+    const expected = original ? ResearchProposals.readScope(await original.text()) : undefined;
+    const response = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+    const candidates = await ResearchProposals.preview(book, response, expected);
+    if (request !== previewRequest) return;
+    proposals = candidates;
     el('proposalPreview').replaceChildren(
       ...proposals.map((p, index) => {
         const article = document.createElement('article'),
@@ -271,11 +291,17 @@ el('proposalFile').onchange = async () => {
       })
     );
     el('acceptProposals').hidden = !proposals.length;
-    msg('通过原文校验的新增候选共 ' + proposals.length + ' 条。勾选后可纳入评审。');
+    const scopeNote =
+      response.schema === 1
+        ? '旧版候选，仅核对题目与逐字引文。'
+        : expected
+          ? '已匹配所选调研任务与材料快照。'
+          : '已核对候选声明的材料快照。';
+    msg(scopeNote + '通过原文校验的新增候选共 ' + proposals.length + ' 条。勾选后可纳入评审。');
   } catch (error) {
-    msg('候选未导入。' + error.message);
+    if (request === previewRequest) msg('候选未导入。' + error.message);
   } finally {
-    el('proposalFile').value = '';
+    if (request === previewRequest) el('proposalFile').value = '';
   }
 };
 el('acceptProposals').onclick = () => {

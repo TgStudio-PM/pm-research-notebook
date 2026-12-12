@@ -1,0 +1,206 @@
+'use strict';
+const el = id => document.getElementById(id);
+const storageKey = 'pm-research-notebook.v1';
+let book = Notebook.empty(), activeSource = '', activeFinding = '', pending = false, storageBlocked = false;
+let storageBaseline = null;
+const msg = text => { el('status').textContent = text; };
+const source = () => book.sources.find(s => s.id === activeSource);
+const finding = () => book.findings.find(f => f.id === activeFinding);
+const id = () => crypto.randomUUID();
+function dirtyReview() {
+  const f = finding();
+  return f && (el('editClaim').value !== f.claim || el('decision').value !== f.decision || el('disposition').value !== f.status);
+}
+function hasDraft() {
+  return dirtyReview() || el('title').value !== book.title || ['name','body','claim'].some(key => el(key).value.trim());
+}
+function savedForAction() {
+  if (!hasDraft()) return true;
+  msg('有表单尚未保存，请先保存或清空正在编辑的内容。');
+  return false;
+}
+function options(node, rows, key, current, emptyLabel) {
+  node.replaceChildren(...(rows.length ? rows.map(row => new Option(row[key],row.id)) : [new Option(emptyLabel,'')]));
+  node.value = current || '';
+}
+function search() {
+  const hits = Notebook.search(book.sources,el('query').value);
+  el('hits').replaceChildren(...hits.slice(0,60).map(h => {
+    const button = document.createElement('button');
+    button.textContent = book.sources.find(s => s.id === h.id).name + ' · L' + h.line + ' · ' + h.text;
+    button.onclick = () => reveal(h.id,h.start,h.end);
+    return button;
+  }));
+  if (el('query').value.trim()) el('hits').append('匹配 ' + hits.length + ' 行，显示前 ' + Math.min(60,hits.length) + ' 行。');
+}
+function reveal(sourceId,start,end) {
+  activeSource = sourceId;
+  el('source').value = sourceId;
+  el('reader').value = source().text;
+  el('reader').focus();
+  el('reader').setSelectionRange(start,end);
+}
+function renderFinding() {
+  const f = finding();
+  el('review').hidden = !f;
+  el('editClaim').value = f?.claim || '';
+  el('decision').value = f?.decision || '';
+  el('disposition').value = f?.status || 'open';
+  el('citations').replaceChildren(...(f?.citations || []).map((c,index) => {
+    const s = book.sources.find(item => item.id === c.source);
+    const item = document.createElement('article'), q = document.createElement('p');
+    const locate = document.createElement('button'), remove = document.createElement('button');
+    const [a,b] = Notebook.lines(s,c.start,c.end);
+    item.append(Notebook.labels[c.role] + ' · ' + s.name + ' · L' + a + '–' + b);
+    q.textContent = c.quote;
+    locate.textContent = '定位原文';
+    locate.onclick = () => reveal(c.source,c.start,c.end);
+    remove.textContent = '移除此引用';
+    remove.onclick = () => update(draft => {
+      const target = draft.findings.find(item => item.id === activeFinding);
+      target.citations.splice(index,1);
+      target.status = 'open';
+    },'引文已移除，判断待确认。');
+    item.append(q,locate,' ',remove);
+    return item;
+  }));
+}
+function render() {
+  if (!source()) activeSource = book.sources[0]?.id || '';
+  if (!finding()) activeFinding = book.findings[0]?.id || '';
+  el('title').value = book.title;
+  options(el('source'),book.sources,'name',activeSource,'请先添加材料');
+  options(el('finding'),book.findings,'claim',activeFinding,'请先建立判断');
+  el('reader').value = source()?.text || '';
+  el('cite').disabled = !source() || !finding();
+  renderFinding();
+  search();
+}
+function persist(note) {
+  pending = true;
+  try {
+    if (storageBlocked) throw Error();
+    if (localStorage.getItem(storageKey) !== storageBaseline) {
+      msg(note + ' 其他页面已更改暂存。请先保存本页 JSON，再刷新以查看另一个版本。');
+      return;
+    }
+    const serialized = JSON.stringify(book);
+    localStorage.setItem(storageKey,serialized);
+    storageBaseline = serialized;
+    pending = false;
+    msg(note + ' 已暂存在当前浏览器。');
+  } catch { msg(note + ' 当前仅在内存中，请保存笔记 JSON。'); }
+}
+function update(change,note,after) {
+  try {
+    if (dirtyReview() && !savingReview)
+      throw Error('当前判断有编辑内容，请先保存判断。');
+    const draftTitle = !savingTitle && el('title').value !== book.title ? el('title').value : null;
+    const draft = structuredClone(book);
+    change(draft);
+    Notebook.validate(draft);
+    book = draft;
+    after?.();
+    render();
+    if (draftTitle !== null) el('title').value = draftTitle;
+    persist(note);
+    return true;
+  } catch (error) { msg(error.message); return false; }
+}
+function form(name,callback) {
+  el(name).onsubmit = event => { event.preventDefault(); callback(); };
+}
+let savingTitle = false, savingReview = false;
+form('rename',() => {
+  savingTitle = true;
+  update(d => { d.title = el('title').value.trim(); },'题目已更新。');
+  savingTitle = false;
+});
+el('textFile').onchange = async () => {
+  const file = el('textFile').files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    if (el('textFile').files[0] !== file) return;
+    if (el('body').value.trim() && !confirm('用文件内容替换正在编辑的材料正文？')) return;
+    el('body').value = text;
+    if (!el('name').value.trim()) el('name').value = file.name;
+    msg('文本已读取，核对后点击保存材料。');
+  } catch { msg('读取失败，可直接粘贴原文。'); }
+};
+form('addSource',() => {
+  const item = {id:id(),name:el('name').value.trim(),text:el('body').value.replace(/\r\n?/g,'\n')};
+  update(d => d.sources.push(item),'已保存材料。',() => {
+    activeSource = item.id; el('addSource').reset(); el('sourceDetails').open = false;
+  });
+});
+form('addFinding',() => {
+  const item = {id:id(),claim:el('claim').value.trim(),status:'open',decision:'',citations:[]};
+  update(d => d.findings.push(item),'已建立待确认判断。',() => {activeFinding = item.id; el('addFinding').reset();});
+});
+form('review',() => {
+  savingReview = true;
+  update(d => {
+  const target = d.findings.find(f => f.id === activeFinding);
+  Object.assign(target,{claim:el('editClaim').value.trim(),decision:el('decision').value.trim(),status:el('disposition').value});
+  },'判断已保存。');
+  savingReview = false;
+});
+el('source').onchange = () => { activeSource = el('source').value; el('reader').value = source().text; };
+el('finding').onchange = () => {
+  if (dirtyReview()) {
+    el('finding').value = activeFinding;
+    msg('请先保存正在编辑的判断。');
+    return;
+  }
+  activeFinding = el('finding').value; renderFinding();
+};
+el('query').oninput = search;
+el('cite').onclick = () => {
+  const reader = el('reader'), start = reader.selectionStart, end = reader.selectionEnd;
+  const quote = reader.value.slice(start,end);
+  if (!quote.trim()) { msg('请先在材料正文内选中原文。'); return; }
+  update(d => {
+    const target = d.findings.find(f => f.id === activeFinding);
+    const role = el('role').value;
+    if (target.citations.some(c=>c.source === activeSource && c.start === start && c.end === end && c.role === role))
+      throw Error('这段原文已经按该关系引用。');
+    target.citations.push({source:activeSource,start,end,quote,role});
+    target.status = 'open';
+  },'引文已加入，判断待确认。');
+};
+function download(name,type,content) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([content],{type}));
+  link.download = name; link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1500);
+}
+el('backup').onclick = () => {if (savedForAction()) download('research-notebook.json','application/json',JSON.stringify(book,null,2));};
+el('export').onclick = () => {if (savedForAction()) download('research-brief.md','text/markdown;charset=utf-8',Notebook.brief(book));};
+function replace(next,note) {
+  Notebook.validate(next);
+  if ((hasDraft() || book.sources.length || book.findings.length || book.title !== '需求调研') && !confirm('用新笔记替换当前笔记和表单草稿？可先取消并保存 JSON。')) return;
+  book = structuredClone(next); activeSource = ''; activeFinding = '';
+  el('addSource').reset(); el('addFinding').reset(); el('query').value = '';
+  render(); persist(note);
+}
+el('sample').onclick = () => replace(ResearchExample,'已打开虚构示例。');
+el('restore').onclick = () => el('upload').click();
+el('upload').onchange = async () => {
+  try {
+    const file = el('upload').files[0];
+    if (file) replace(JSON.parse(await file.text()),'笔记已导入。');
+  } catch (error) { msg('导入失败，当前笔记已保留。' + error.message); }
+  finally { el('upload').value = ''; }
+};
+try {
+  const previous = localStorage.getItem(storageKey);
+  storageBaseline = previous;
+  if (previous) book = Notebook.validate(JSON.parse(previous));
+  msg(previous ? '已恢复本机暂存笔记。' : '可添加材料，或打开虚构示例体验原文追溯。');
+} catch {
+  storageBlocked = true;
+  msg('无法读取本机暂存。请用 JSON 保存本轮笔记。');
+}
+window.addEventListener('beforeunload',event => { if (pending || hasDraft()) event.preventDefault(); });
+render();

@@ -1,0 +1,83 @@
+/* A notebook consists of immutable sources and editable, cited findings. */
+(function () {
+  'use strict';
+  const empty = () => ({schema:1, title:'需求调研', sources:[], findings:[]});
+  const labels = {supports:'支持', challenges:'反例', context:'背景'};
+  function required(value, label) {
+    if (typeof value !== 'string' || !value.trim()) throw Error('请填写' + label);
+    return value;
+  }
+  function arrayOfObjects(value, label) {
+    if (!Array.isArray(value) || value.some(item => !item || typeof item !== 'object' || Array.isArray(item)))
+      throw Error(label + '格式有误');
+    return value;
+  }
+  function validate(book) {
+    if (book?.schema !== 1) throw Error('无法读取此笔记版本');
+    required(book.title,'调研题目');
+    const sources = new Map(), ids = new Set();
+    for (const s of arrayOfObjects(book.sources,'材料列表')) {
+      required(s.id,'材料编号'); required(s.name,'材料名称'); required(s.text,'材料正文');
+      if (s.text.includes('\r')) throw Error('材料换行须使用 LF');
+      if (sources.has(s.id)) throw Error('材料编号重复');
+      sources.set(s.id,s);
+    }
+    for (const f of arrayOfObjects(book.findings,'判断列表')) {
+      required(f.id,'判断编号'); required(f.claim,'判断');
+      if (ids.has(f.id)) throw Error('判断编号重复');
+      ids.add(f.id);
+      if (!['open','confirmed'].includes(f.status)) throw Error('未知判断状态');
+      if (typeof f.decision !== 'string') throw Error('确认说明格式有误');
+      for (const c of arrayOfObjects(f.citations,'引文列表')) {
+        const s = sources.get(c.source);
+        if (!s) throw Error('引文所指材料缺失');
+        if (!Object.hasOwn(labels,c.role)) throw Error('引文关系无效');
+        if (!Number.isSafeInteger(c.start) || !Number.isSafeInteger(c.end) ||
+          c.start < 0 || c.end <= c.start || c.end > s.text.length ||
+          typeof c.quote !== 'string' || !c.quote.trim() || c.quote !== s.text.slice(c.start,c.end))
+          throw Error('引文与材料原文或位置不一致');
+      }
+      if (f.status === 'confirmed' && (!f.citations.some(c => c.role === 'supports') || !f.decision.trim()))
+        throw Error('确认判断需要支持引文和确认说明');
+    }
+    return book;
+  }
+  function lines(source, start, end) {
+    const line = offset => source.text.slice(0,offset).split('\n').length;
+    return [line(start),line(end - 1)];
+  }
+  function search(sources, query) {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return [];
+    const hits = [];
+    for (const source of sources) {
+      let offset = 0;
+      for (const [index,line] of source.text.split('\n').entries()) {
+        if (line.toLowerCase().includes(needle)) hits.push({id:source.id,line:index+1,start:offset,end:offset+line.length,text:line});
+        offset += line.length + 1;
+      }
+    }
+    return hits;
+  }
+  function brief(book) {
+    validate(book);
+    const escape = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/([\\`*_{}\[\]()#+.!|~-])/g,'\\$1');
+    const single = s => escape(s.replace(/\s+/g,' ').trim());
+    const out = ['# ' + single(book.title),'','材料 ' + book.sources.length + ' 份，判断 ' + book.findings.length + ' 条。',''];
+    const sources = new Map(book.sources.map(s=>[s.id,s]));
+    for (const f of book.findings) {
+      out.push('## ' + (f.status === 'confirmed' ? '已确认' : '待确认') + ' · ' + single(f.claim),'');
+      if (f.decision) out.push('确认或追问记录　' + single(f.decision),'');
+      if (!f.citations.length) out.push('待补充原文依据。','');
+      for (const c of f.citations) {
+        const s = sources.get(c.source), [a,b] = lines(s,c.start,c.end);
+        out.push('**' + labels[c.role] + '**　' + single(s.name) + '（材料 ' + (book.sources.indexOf(s)+1) + '），第 ' + a + '–' + b + ' 行','',
+          ...c.quote.split('\n').map(line => '> ' + escape(line)), '');
+      }
+    }
+    return out.join('\n');
+  }
+  const api = {empty,validate,labels,lines,search,brief};
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else globalThis.Notebook = api;
+})();

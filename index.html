@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>需求调研笔记</title><link rel="stylesheet" href="style.css">
+<header><b>需求调研笔记</b><nav aria-label="笔记操作"><button id="sample">打开示例</button><button id="restore">导入笔记</button><input type="file" id="upload" accept=".json" hidden><button id="backup">保存笔记 JSON</button><button id="export">导出评审稿</button></nav></header>
+<main><form id="rename"><label>调研题目 <input id="title" required></label><button>更新题目</button></form>
+<p id="status" role="status" aria-live="polite"></p>
+<div class="layout"><section><h1>材料与原文</h1>
+<details id="sourceDetails"><summary>添加一份材料</summary><form id="addSource"><label>读取本地文本（可选）<input id="textFile" type="file" accept=".txt,.md,.markdown,text/plain,text/markdown"></label><label>材料名称或版本<input id="name" required placeholder="例如 借阅员访谈 · 第一次"></label><label>正文<textarea id="body" required rows="5"></textarea></label><button>保存材料</button></form></details>
+<label>跨材料查找<input type="search" id="query" placeholder="输入原文关键词"></label><div id="hits"></div>
+<label>当前材料<select id="source"></select></label>
+<label>选中要引用的原文<textarea id="reader" readonly rows="9"></textarea></label>
+<div class="actions"><label>引文关系<select id="role"><option value="supports">支持</option><option value="challenges">反例</option><option value="context">背景</option></select></label><button id="cite">将选文加入当前判断</button></div></section>
+<section><h2>评审判断</h2><form id="addFinding"><label>新增待核对判断<input id="claim" required placeholder="例如 续借应保留原借阅记录"></label><button>建立判断</button></form>
+<label>当前判断<select id="finding"></select></label>
+<div id="citations"></div>
+<form id="review"><label>判断表述<input id="editClaim" required></label><label>确认或追问记录<textarea id="decision" rows="3" placeholder="写明确认依据、反例处置，或需要追问的问题"></textarea></label>
+<label>判断状态<select id="disposition"><option value="open">待确认</option><option value="confirmed">已确认</option></select></label><button>保存判断</button></form>
+</section></div></main><script src="notebook.js"></script><script src="example.js"></script><script src="app.js"></script></html>

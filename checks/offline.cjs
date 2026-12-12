@@ -20,6 +20,19 @@ async function run(engine) {
     page.on('dialog', (dialog) => dialog.accept());
     const entry = process.argv[3] ? path.resolve(process.argv[3]) : path.join(root, 'index.html');
     await page.goto(pathToFileURL(entry).href);
+    await page.locator('#textFile').setInputFiles({
+      name: 'broken.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from([0x61, 0xff]),
+    });
+    await page.getByText(/无法按 UTF-8 读取/).waitFor();
+    assert.equal(await page.locator('#body').inputValue(), '');
+    await page.locator('#textFile').setInputFiles({
+      name: 'valid.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('\uFEFF原文中已有的符号：\uFFFD', 'utf8'),
+    });
+    await page.waitForFunction(() => document.getElementById('body').value === '原文中已有的符号：\uFFFD');
     await page.locator('#sample').click();
     await page.locator('#assistantPanel > summary').click();
     await page.locator('#taskSources input').last().check();

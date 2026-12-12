@@ -2,7 +2,7 @@
 
 需求评审前，我们会从访谈、走查和评审记录中整理判断。一句「大家都这样操作」往往只来自一次访谈，另一份走查笔记还可能记录了例外。这个离线工作台让写判断的人摘录支持依据、保留反例，并在评审会上从任意引文定位回完整原文。
 
-四个工具如何接续，可按[退回借阅单的完整演练](https://github.com/TgStudio-PM/pm-journey-check/tree/main/examples/workflow)复跑，从访谈引文追到候选版本的浏览器截图。
+面向访谈、用户研究和需求调研，可独立管理材料、引文和判断。 功能请求和问题在[本仓 Issues](https://github.com/TgStudio-PM/pm-research-notebook/issues)跟进。与其他工具协作可参考[从访谈到版本验收的演练](https://github.com/TgStudio-PM/pm-journey-check/tree/main/examples/workflow)。
 
 **直接使用**　下载[单文件离线工作台](https://github.com/TgStudio-PM/pm-research-notebook/releases/latest/download/PM-Research-Notebook.html)，双击 HTML 即可打开。需要源码时使用仓库 ZIP。维护者运行 `node tools/build-offline.cjs PM-Research-Notebook.html` 可从源码生成相同的单文件版本。
 
@@ -29,7 +29,7 @@
 
 ## 将确认结果用于需求迭代
 
-评审人确认判断后，可为它填写项目已有的稳定编号，例如 `BR-001`，再点击「导出已确认规则表」。得到的 BUSINESS_RULES.md 逐条保留编号、已确认规则、引用依据及确认说明。待确认判断仅留在笔记及完整评审稿中。若有已确认判断尚未编号，页面会提示补齐。后续可使用[需求条款变更评审](https://github.com/TgStudio-PM/pm-spec-review)对照新旧规则表。
+评审人确认判断后，可为它填写项目已有的稳定编号，例如 `BR-001`，再点击「导出已确认规则表」。得到的 BUSINESS_RULES.md 逐条保留编号、已确认规则、引用依据及确认说明。待确认判断仅留在笔记及完整评审稿中。若有已确认判断尚未编号，页面会提示补齐。后续可使用[需求条款变更评审](https://github.com/TgStudio-PM/PM-product-workflow/tree/main/tools/spec-review)对照新旧规则表。
 
 ## 材料存放在哪里
 

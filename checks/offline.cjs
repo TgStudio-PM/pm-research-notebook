@@ -104,11 +104,13 @@ async function run(engine) {
     const freshTask = await download(page, '#taskDownload');
     assert.match(freshTask, /仅供本课题选择/);
     assert.ok(!freshTask.includes('跨页样本'));
-    await page.setViewportSize({ width: 390, height: 844 });
-    assert.ok(
-      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-      '页面不能产生横向溢出'
-    );
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')]
+        .filter(element => element.getBoundingClientRect().right > innerWidth + 1)
+        .map(element => [element.id || element.tagName, element.getBoundingClientRect().right]));
+      assert.deepEqual(overflow, [], '窄屏内容须留在可见区域内');
+    }
     assert.deepEqual(errors, []);
     console.log(engine, browser.version(), 'offline workflow passed');
   } finally {

@@ -1,30 +1,74 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict');
-const {validate,reviewRevision,moveReferences,keepHistory}=require('../notebook');
-function book(text='补充说明\n同馆保留原编号') {
-  const sources=[{id:'s1',name:'访谈初稿',text:'同馆保留原编号'},{id:'s2',name:'访谈核对稿',text,revisionOf:'s1'}];
-  return {schema:1,title:'续借',sources,findings:[{id:'f1',ruleId:'BR-01',claim:'同馆续借保留编号',status:'confirmed',decision:'当班负责人确认',citations:[
-    {source:'s1',start:0,end:sources[0].text.length,quote:sources[0].text,role:'supports'}]}]};
+const test = require('node:test'),
+  assert = require('node:assert/strict');
+const { validate, reviewRevision, moveReferences, keepHistory } = require('../notebook');
+function book(text = '补充说明\n同馆保留原编号') {
+  const sources = [
+    { id: 's1', name: '访谈初稿', text: '同馆保留原编号' },
+    { id: 's2', name: '访谈核对稿', text, revisionOf: 's1' },
+  ];
+  return {
+    schema: 1,
+    title: '续借',
+    sources,
+    findings: [
+      {
+        id: 'f1',
+        ruleId: 'BR-01',
+        claim: '同馆续借保留编号',
+        status: 'confirmed',
+        decision: '当班负责人确认',
+        citations: [
+          {
+            source: 's1',
+            start: 0,
+            end: sources[0].text.length,
+            quote: sources[0].text,
+            role: 'supports',
+          },
+        ],
+      },
+    ],
+  };
 }
-test('原文移位后可以人工换版，旧判断与原引用保存在历史中',()=>{
-  const b=book(),old=structuredClone(b.findings[0]);
-  assert.equal(reviewRevision(b,'s1','s2')[0].refs[0].start,5);
-  moveReferences(b,'f1','s1','s2');keepHistory(old,b.findings[0],'换用新版材料','2026-12-12T00:00:00Z');
-  validate(b);const f=b.findings[0];assert.equal(f.status,'open');assert.equal(f.decision,'');
-  assert.equal(f.citations[0].source,'s2');assert.equal(f.history[0].citations[0].source,'s1');assert.equal(f.history[0].status,'confirmed');
+test('原文移位后可以人工换版，旧判断与原引用保存在历史中', () => {
+  const b = book(),
+    old = structuredClone(b.findings[0]);
+  assert.equal(reviewRevision(b, 's1', 's2')[0].refs[0].start, 5);
+  moveReferences(b, 'f1', 's1', 's2');
+  keepHistory(old, b.findings[0], '换用新版材料', '2026-12-12T00:00:00Z');
+  validate(b);
+  const f = b.findings[0];
+  assert.equal(f.status, 'open');
+  assert.equal(f.decision, '');
+  assert.equal(f.citations[0].source, 's2');
+  assert.equal(f.history[0].citations[0].source, 's1');
+  assert.equal(f.history[0].status, 'confirmed');
 });
-test('新文缺失或重复时不替选位置，原判断仍保持原版',()=>{
-  for(const [text,state] of [['改为新编号','原文已变化'],['同馆保留原编号，同馆保留原编号','原文重复']]){
-    const b=book(text);assert.equal(reviewRevision(b,'s1','s2')[0].refs[0].state,state);
-    assert.throws(()=>moveReferences(b,'f1','s1','s2'),/人工重选/);assert.equal(b.findings[0].status,'confirmed');
+test('新文缺失或重复时不替选位置，原判断仍保持原版', () => {
+  for (const [text, state] of [
+    ['改为新编号', '原文已变化'],
+    ['同馆保留原编号，同馆保留原编号', '原文重复'],
+  ]) {
+    const b = book(text);
+    assert.equal(reviewRevision(b, 's1', 's2')[0].refs[0].state, state);
+    assert.throws(() => moveReferences(b, 'f1', 's1', 's2'), /人工重选/);
+    assert.equal(b.findings[0].status, 'confirmed');
   }
 });
-test('无变化的重复保存不追加历史，历史引文同样受原文校验',()=>{
-  const b=book(),f=b.findings[0];keepHistory(f,structuredClone(f),'重复保存');assert.equal(f.history,undefined);
-  f.history=[{...structuredClone(f),at:'2026-12-12T00:00:00Z',reason:'测试'}];f.history[0].citations[0].quote='不存在';
-  assert.throws(()=>validate(b),/位置不一致/);
+test('无变化的重复保存不追加历史，历史引文同样受原文校验', () => {
+  const b = book(),
+    f = b.findings[0];
+  keepHistory(f, structuredClone(f), '重复保存');
+  assert.equal(f.history, undefined);
+  f.history = [{ ...structuredClone(f), at: '2026-12-12T00:00:00Z', reason: '测试' }];
+  f.history[0].citations[0].quote = '不存在';
+  assert.throws(() => validate(b), /位置不一致/);
 });
-test('修订关系不能回指自身或指向缺失版本',()=>{
-  const b=book();b.sources[0].revisionOf='s2';assert.throws(()=>validate(b),/成环/);
-  b.sources[0].revisionOf='unknown';assert.throws(()=>validate(b),/上一版/);
+test('修订关系不能回指自身或指向缺失版本', () => {
+  const b = book();
+  b.sources[0].revisionOf = 's2';
+  assert.throws(() => validate(b), /成环/);
+  b.sources[0].revisionOf = 'unknown';
+  assert.throws(() => validate(b), /上一版/);
 });

@@ -1,19 +1,35 @@
 'use strict';
-const el = id => document.getElementById(id);
+const el = (id) => document.getElementById(id);
 const storageKey = 'pm-research-notebook.v1';
-let book = Notebook.empty(), activeSource = '', activeFinding = '', pending = false, storageBlocked = false;
+let book = Notebook.empty(),
+  activeSource = '',
+  activeFinding = '',
+  pending = false,
+  storageBlocked = false;
 let storageBaseline = null;
 let proposals = [];
-const msg = text => { el('status').textContent = text; };
-const source = () => book.sources.find(s => s.id === activeSource);
-const finding = () => book.findings.find(f => f.id === activeFinding);
+const msg = (text) => {
+  el('status').textContent = text;
+};
+const source = () => book.sources.find((s) => s.id === activeSource);
+const finding = () => book.findings.find((f) => f.id === activeFinding);
 const id = () => crypto.randomUUID();
 function dirtyReview() {
   const f = finding();
-  return f && (el('editClaim').value !== f.claim || el('decision').value !== f.decision || el('disposition').value !== f.status || el('ruleId').value !== (f.ruleId || ''));
+  return (
+    f &&
+    (el('editClaim').value !== f.claim ||
+      el('decision').value !== f.decision ||
+      el('disposition').value !== f.status ||
+      el('ruleId').value !== (f.ruleId || ''))
+  );
 }
 function hasDraft() {
-  return dirtyReview() || el('title').value !== book.title || ['name','body','claim'].some(key => el(key).value.trim());
+  return (
+    dirtyReview() ||
+    el('title').value !== book.title ||
+    ['name', 'body', 'claim'].some((key) => el(key).value.trim())
+  );
 }
 function savedForAction() {
   if (!hasDraft()) return true;
@@ -21,70 +37,118 @@ function savedForAction() {
   return false;
 }
 function options(node, rows, key, current, emptyLabel) {
-  node.replaceChildren(...(rows.length ? rows.map(row => new Option(row[key],row.id)) : [new Option(emptyLabel,'')]));
+  node.replaceChildren(
+    ...(rows.length
+      ? rows.map((row) => new Option(row[key], row.id))
+      : [new Option(emptyLabel, '')])
+  );
   node.value = current || '';
 }
 function search() {
-  const hits = Notebook.search(book.sources,el('query').value);
-  el('hits').replaceChildren(...hits.slice(0,60).map(h => {
-    const button = document.createElement('button');
-    button.textContent = book.sources.find(s => s.id === h.id).name + ' · L' + h.line + ' · ' + h.text;
-    button.onclick = () => reveal(h.id,h.start,h.end);
-    return button;
-  }));
-  if (el('query').value.trim()) el('hits').append('匹配 ' + hits.length + ' 行，显示前 ' + Math.min(60,hits.length) + ' 行。');
+  const hits = Notebook.search(book.sources, el('query').value);
+  el('hits').replaceChildren(
+    ...hits.slice(0, 60).map((h) => {
+      const button = document.createElement('button');
+      button.textContent =
+        book.sources.find((s) => s.id === h.id).name + ' · L' + h.line + ' · ' + h.text;
+      button.onclick = () => reveal(h.id, h.start, h.end);
+      return button;
+    })
+  );
+  if (el('query').value.trim())
+    el('hits').append('匹配 ' + hits.length + ' 行，显示前 ' + Math.min(60, hits.length) + ' 行。');
 }
-function reveal(sourceId,start,end) {
+function reveal(sourceId, start, end) {
   activeSource = sourceId;
   el('source').value = sourceId;
   el('reader').value = source().text;
   el('reader').focus();
-  el('reader').setSelectionRange(start,end);
+  el('reader').setSelectionRange(start, end);
   renderRevision();
 }
 function renderHistory(f) {
-  const history=f?.history || [];
-  el('historyPanel').hidden=!history.length;
-  el('history').replaceChildren(...history.slice().reverse().map(h=>{
-    const card=document.createElement('article'), title=document.createElement('b'), note=document.createElement('p');
-    title.textContent=h.claim+' · '+(h.status==='confirmed'?'已确认':'待确认');
-    note.textContent=new Date(h.at).toLocaleString()+' · '+h.reason+(h.decision?'　'+h.decision:'');
-    card.append(title,note);
-    for(const c of h.citations){
-      const s=book.sources.find(s=>s.id===c.source),link=document.createElement('button');
-      link.textContent=Notebook.labels[c.role]+' · '+s.name+' · L'+Notebook.lines(s,c.start,c.end)[0];
-      link.onclick=()=>reveal(c.source,c.start,c.end);card.append(link,' ');
-    }
-    return card;
-  }));
+  const history = f?.history || [];
+  el('historyPanel').hidden = !history.length;
+  el('history').replaceChildren(
+    ...history
+      .slice()
+      .reverse()
+      .map((h) => {
+        const card = document.createElement('article'),
+          title = document.createElement('b'),
+          note = document.createElement('p');
+        title.textContent = h.claim + ' · ' + (h.status === 'confirmed' ? '已确认' : '待确认');
+        note.textContent =
+          new Date(h.at).toLocaleString() +
+          ' · ' +
+          h.reason +
+          (h.decision ? '　' + h.decision : '');
+        card.append(title, note);
+        for (const c of h.citations) {
+          const s = book.sources.find((s) => s.id === c.source),
+            link = document.createElement('button');
+          link.textContent =
+            Notebook.labels[c.role] +
+            ' · ' +
+            s.name +
+            ' · L' +
+            Notebook.lines(s, c.start, c.end)[0];
+          link.onclick = () => reveal(c.source, c.start, c.end);
+          card.append(link, ' ');
+        }
+        return card;
+      })
+  );
 }
 function renderRevision() {
-  const next=source();
-  el('revisionPanel').hidden=!next?.revisionOf;
-  if(!next?.revisionOf)return;
-  const previous=book.sources.find(s=>s.id===next.revisionOf);
-  const impact=Notebook.reviewRevision(book,previous.id,next.id);
-  el('revisionTitle').textContent='相对「'+previous.name+'」的修订 · '+impact.length+' 条判断引用旧版';
-  el('revisionImpact').replaceChildren(...impact.map(row=>{
-    const card=document.createElement('article'),title=document.createElement('b'),open=document.createElement('button');
-    title.textContent=row.claim;card.append(title);
-    for(const r of row.refs){
-      const p=document.createElement('p');
-      p.textContent=r.state+' · '+Notebook.labels[r.role]+' · '+r.quote;card.append(p);
-    }
-    open.textContent='打开此判断';
-    open.onclick=()=>{
-      if(dirtyReview()){msg('请先保存正在编辑的判断。');return;}
-      activeFinding=row.id;el('finding').value=row.id;renderFinding();el('editClaim').focus();
-    };card.append(open,' ');
-    if(row.ready) {
-      const move=document.createElement('button');move.textContent='换用新版引文，重新确认';
-      move.onclick=()=>update(d=>Notebook.moveReferences(d,row.id,previous.id,next.id),
-        '引文已换版，原判断保存在历史中。',()=>{activeFinding=row.id;},true);
-      card.append(move);
-    }
-    return card;
-  }));
+  const next = source();
+  el('revisionPanel').hidden = !next?.revisionOf;
+  if (!next?.revisionOf) return;
+  const previous = book.sources.find((s) => s.id === next.revisionOf);
+  const impact = Notebook.reviewRevision(book, previous.id, next.id);
+  el('revisionTitle').textContent =
+    '相对「' + previous.name + '」的修订 · ' + impact.length + ' 条判断引用旧版';
+  el('revisionImpact').replaceChildren(
+    ...impact.map((row) => {
+      const card = document.createElement('article'),
+        title = document.createElement('b'),
+        open = document.createElement('button');
+      title.textContent = row.claim;
+      card.append(title);
+      for (const r of row.refs) {
+        const p = document.createElement('p');
+        p.textContent = r.state + ' · ' + Notebook.labels[r.role] + ' · ' + r.quote;
+        card.append(p);
+      }
+      open.textContent = '打开此判断';
+      open.onclick = () => {
+        if (dirtyReview()) {
+          msg('请先保存正在编辑的判断。');
+          return;
+        }
+        activeFinding = row.id;
+        el('finding').value = row.id;
+        renderFinding();
+        el('editClaim').focus();
+      };
+      card.append(open, ' ');
+      if (row.ready) {
+        const move = document.createElement('button');
+        move.textContent = '换用新版引文，重新确认';
+        move.onclick = () =>
+          update(
+            (d) => Notebook.moveReferences(d, row.id, previous.id, next.id),
+            '引文已换版，原判断保存在历史中。',
+            () => {
+              activeFinding = row.id;
+            },
+            true
+          );
+        card.append(move);
+      }
+      return card;
+    })
+  );
 }
 function renderFinding() {
   const f = finding();
@@ -94,35 +158,43 @@ function renderFinding() {
   el('ruleId').value = f?.ruleId || '';
   el('decision').value = f?.decision || '';
   el('disposition').value = f?.status || 'open';
-  el('citations').replaceChildren(...(f?.citations || []).map((c,index) => {
-    const s = book.sources.find(item => item.id === c.source);
-    const item = document.createElement('article'), q = document.createElement('p');
-    const locate = document.createElement('button'), remove = document.createElement('button');
-    const [a,b] = Notebook.lines(s,c.start,c.end);
-    item.append(Notebook.labels[c.role] + ' · ' + s.name + ' · L' + a + '–' + b);
-    q.textContent = c.quote;
-    locate.textContent = '定位原文';
-    locate.onclick = () => reveal(c.source,c.start,c.end);
-    remove.textContent = '移除此引用';
-    remove.onclick = () => update(draft => {
-      const target = draft.findings.find(item => item.id === activeFinding);
-      target.citations.splice(index,1);
-      target.status = 'open';
-    },'引文已移除，判断待确认。');
-    item.append(q,locate,' ',remove);
-    return item;
-  }));
+  el('citations').replaceChildren(
+    ...(f?.citations || []).map((c, index) => {
+      const s = book.sources.find((item) => item.id === c.source);
+      const item = document.createElement('article'),
+        q = document.createElement('p');
+      const locate = document.createElement('button'),
+        remove = document.createElement('button');
+      const [a, b] = Notebook.lines(s, c.start, c.end);
+      item.append(Notebook.labels[c.role] + ' · ' + s.name + ' · L' + a + '–' + b);
+      q.textContent = c.quote;
+      locate.textContent = '定位原文';
+      locate.onclick = () => reveal(c.source, c.start, c.end);
+      remove.textContent = '移除此引用';
+      remove.onclick = () =>
+        update((draft) => {
+          const target = draft.findings.find((item) => item.id === activeFinding);
+          target.citations.splice(index, 1);
+          target.status = 'open';
+        }, '引文已移除，判断待确认。');
+      item.append(q, locate, ' ', remove);
+      return item;
+    })
+  );
 }
 function render() {
   if (!source()) activeSource = book.sources[0]?.id || '';
   if (!finding()) activeFinding = book.findings[0]?.id || '';
   el('title').value = book.title;
-  options(el('source'),book.sources,'name',activeSource,'请先添加材料');
-  options(el('finding'),book.findings,'claim',activeFinding,'请先建立判断');
+  options(el('source'), book.sources, 'name', activeSource, '请先添加材料');
+  options(el('finding'), book.findings, 'claim', activeFinding, '请先建立判断');
   el('reader').value = source()?.text || '';
-  const oldRevision=el('revisionOf').value;
-  el('revisionOf').replaceChildren(new Option('独立材料',''),...book.sources.map(s=>new Option(s.name,s.id)));
-  el('revisionOf').value=book.sources.some(s=>s.id===oldRevision)?oldRevision:'';
+  const oldRevision = el('revisionOf').value;
+  el('revisionOf').replaceChildren(
+    new Option('独立材料', ''),
+    ...book.sources.map((s) => new Option(s.name, s.id))
+  );
+  el('revisionOf').value = book.sources.some((s) => s.id === oldRevision) ? oldRevision : '';
   renderRevision();
   el('cite').disabled = !source() || !finding();
   renderFinding();
@@ -131,12 +203,20 @@ function render() {
   clearProposals();
 }
 function renderTaskSources() {
-  const previous = new Set(Array.from(el('taskSources').querySelectorAll('input:checked'), node => node.value));
-  el('taskSources').replaceChildren(...book.sources.map(s => {
-    const label = document.createElement('label'), box = document.createElement('input');
-    box.type = 'checkbox'; box.value = s.id; box.checked = previous.has(s.id);
-    label.append(box, s.name); return label;
-  }));
+  const previous = new Set(
+    Array.from(el('taskSources').querySelectorAll('input:checked'), (node) => node.value)
+  );
+  el('taskSources').replaceChildren(
+    ...book.sources.map((s) => {
+      const label = document.createElement('label'),
+        box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = s.id;
+      box.checked = previous.has(s.id);
+      label.append(box, s.name);
+      return label;
+    })
+  );
   if (!book.sources.length) el('taskSources').textContent = '添加材料后可选择本次调研范围。';
 }
 function clearProposals() {
@@ -147,10 +227,15 @@ function clearProposals() {
 el('taskDownload').onclick = () => {
   if (!savedForAction()) return;
   try {
-    const ids = Array.from(el('taskSources').querySelectorAll('input:checked'), node => node.value);
-    download('research-task.md','text/markdown;charset=utf-8',ResearchProposals.task(book,ids));
+    const ids = Array.from(
+      el('taskSources').querySelectorAll('input:checked'),
+      (node) => node.value
+    );
+    download('research-task.md', 'text/markdown;charset=utf-8', ResearchProposals.task(book, ids));
     msg('已生成本轮调研任务，包含 ' + ids.length + ' 份材料。');
-  } catch(error) {msg(error.message);}
+  } catch (error) {
+    msg(error.message);
+  }
 };
 el('pickProposals').onclick = () => el('proposalFile').click();
 el('proposalFile').onchange = async () => {
@@ -159,28 +244,57 @@ el('proposalFile').onchange = async () => {
   clearProposals();
   try {
     proposals = ResearchProposals.preview(book, JSON.parse(await file.text()));
-    el('proposalPreview').replaceChildren(...proposals.map((p,index) => {
-      const article = document.createElement('article'), label = document.createElement('label'), box = document.createElement('input');
-      box.type = 'checkbox'; box.value = String(index);
-      label.append(box,p.claim); article.append(label);
-      for (const c of p.citations) {
-        const s = book.sources.find(s => s.id === c.source), q = document.createElement('p');
-        q.textContent = Notebook.labels[c.role] + ' · ' + s.name + ' · L' + Notebook.lines(s,c.start,c.end)[0] + '　' + c.quote;
-        article.append(q);
-      }
-      if (p.decision) article.append('待追问　' + p.decision);
-      return article;
-    }));
+    el('proposalPreview').replaceChildren(
+      ...proposals.map((p, index) => {
+        const article = document.createElement('article'),
+          label = document.createElement('label'),
+          box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = String(index);
+        label.append(box, p.claim);
+        article.append(label);
+        for (const c of p.citations) {
+          const s = book.sources.find((s) => s.id === c.source),
+            q = document.createElement('p');
+          q.textContent =
+            Notebook.labels[c.role] +
+            ' · ' +
+            s.name +
+            ' · L' +
+            Notebook.lines(s, c.start, c.end)[0] +
+            '　' +
+            c.quote;
+          article.append(q);
+        }
+        if (p.decision) article.append('待追问　' + p.decision);
+        return article;
+      })
+    );
     el('acceptProposals').hidden = !proposals.length;
     msg('通过原文校验的新增候选共 ' + proposals.length + ' 条。勾选后可纳入评审。');
-  } catch (error) { msg('候选未导入。' + error.message); }
-  finally { el('proposalFile').value = ''; }
+  } catch (error) {
+    msg('候选未导入。' + error.message);
+  } finally {
+    el('proposalFile').value = '';
+  }
 };
 el('acceptProposals').onclick = () => {
-  const chosen = Array.from(el('proposalPreview').querySelectorAll('input:checked'), box => proposals[Number(box.value)]);
-  if (!chosen.length) {msg('请勾选要加入笔记的候选。');return;}
-  const findings = chosen.map(f => ({...f,id:id()}));
-  update(draft => draft.findings.push(...findings),'已加入 ' + findings.length + ' 条待确认判断。',() => {activeFinding = findings[0].id;});
+  const chosen = Array.from(
+    el('proposalPreview').querySelectorAll('input:checked'),
+    (box) => proposals[Number(box.value)]
+  );
+  if (!chosen.length) {
+    msg('请勾选要加入笔记的候选。');
+    return;
+  }
+  const findings = chosen.map((f) => ({ ...f, id: id() }));
+  update(
+    (draft) => draft.findings.push(...findings),
+    '已加入 ' + findings.length + ' 条待确认判断。',
+    () => {
+      activeFinding = findings[0].id;
+    }
+  );
 };
 function persist(note) {
   pending = true;
@@ -191,24 +305,28 @@ function persist(note) {
       return;
     }
     const serialized = JSON.stringify(book);
-    localStorage.setItem(storageKey,serialized);
+    localStorage.setItem(storageKey, serialized);
     storageBaseline = serialized;
     pending = false;
     msg(note + ' 已暂存在当前浏览器。');
-  } catch { msg(note + ' 当前仅在内存中，请保存笔记 JSON。'); }
+  } catch {
+    msg(note + ' 当前仅在内存中，请保存笔记 JSON。');
+  }
 }
-function update(change,note,after,keepPrevious=false) {
+function update(change, note, after, keepPrevious = false) {
   try {
-    if (dirtyReview() && !savingReview)
-      throw Error('当前判断有编辑内容，请先保存判断。');
+    if (dirtyReview() && !savingReview) throw Error('当前判断有编辑内容，请先保存判断。');
     const draftTitle = !savingTitle && el('title').value !== book.title ? el('title').value : null;
     const draft = structuredClone(book);
     change(draft);
-    const originals=new Map(book.findings.map(f=>[f.id,f]));
-    for(const next of draft.findings) {
-      const previous=originals.get(next.id);
-      if(previous && (keepPrevious || previous.status==='confirmed' || next.status==='confirmed'))
-        Notebook.keepHistory(previous,next,note);
+    const originals = new Map(book.findings.map((f) => [f.id, f]));
+    for (const next of draft.findings) {
+      const previous = originals.get(next.id);
+      if (
+        previous &&
+        (keepPrevious || previous.status === 'confirmed' || next.status === 'confirmed')
+      )
+        Notebook.keepHistory(previous, next, note);
     }
     Notebook.validate(draft);
     book = draft;
@@ -217,15 +335,24 @@ function update(change,note,after,keepPrevious=false) {
     if (draftTitle !== null) el('title').value = draftTitle;
     persist(note);
     return true;
-  } catch (error) { msg(error.message); return false; }
+  } catch (error) {
+    msg(error.message);
+    return false;
+  }
 }
-function form(name,callback) {
-  el(name).onsubmit = event => { event.preventDefault(); callback(); };
+function form(name, callback) {
+  el(name).onsubmit = (event) => {
+    event.preventDefault();
+    callback();
+  };
 }
-let savingTitle = false, savingReview = false;
-form('rename',() => {
+let savingTitle = false,
+  savingReview = false;
+form('rename', () => {
   savingTitle = true;
-  update(d => { d.title = el('title').value.trim(); },'题目已更新。');
+  update((d) => {
+    d.title = el('title').value.trim();
+  }, '题目已更新。');
   savingTitle = false;
 });
 el('textFile').onchange = async () => {
@@ -238,80 +365,145 @@ el('textFile').onchange = async () => {
     el('body').value = text;
     if (!el('name').value.trim()) el('name').value = file.name;
     msg('文本已读取，核对后点击保存材料。');
-  } catch { msg('读取失败，可直接粘贴原文。'); }
+  } catch {
+    msg('读取失败，可直接粘贴原文。');
+  }
 };
-form('addSource',() => {
-  const item = {id:id(),name:el('name').value.trim(),text:el('body').value.replace(/\r\n?/g,'\n')};
-  if(el('revisionOf').value)item.revisionOf=el('revisionOf').value;
-  update(d => d.sources.push(item),'已保存材料。',() => {
-    activeSource = item.id; el('addSource').reset(); el('sourceDetails').open = false;
-  });
+form('addSource', () => {
+  const item = {
+    id: id(),
+    name: el('name').value.trim(),
+    text: el('body').value.replace(/\r\n?/g, '\n'),
+  };
+  if (el('revisionOf').value) item.revisionOf = el('revisionOf').value;
+  update(
+    (d) => d.sources.push(item),
+    '已保存材料。',
+    () => {
+      activeSource = item.id;
+      el('addSource').reset();
+      el('sourceDetails').open = false;
+    }
+  );
 });
-form('addFinding',() => {
-  const item = {id:id(),claim:el('claim').value.trim(),status:'open',decision:'',citations:[]};
-  update(d => d.findings.push(item),'已建立待确认判断。',() => {activeFinding = item.id; el('addFinding').reset();});
+form('addFinding', () => {
+  const item = {
+    id: id(),
+    claim: el('claim').value.trim(),
+    status: 'open',
+    decision: '',
+    citations: [],
+  };
+  update(
+    (d) => d.findings.push(item),
+    '已建立待确认判断。',
+    () => {
+      activeFinding = item.id;
+      el('addFinding').reset();
+    }
+  );
 });
-form('review',() => {
+form('review', () => {
   savingReview = true;
-  update(d => {
-  const target = d.findings.find(f => f.id === activeFinding);
-  Object.assign(target,{claim:el('editClaim').value.trim(),ruleId:el('ruleId').value.trim(),decision:el('decision').value.trim(),status:el('disposition').value});
-  },'判断已保存。');
+  update((d) => {
+    const target = d.findings.find((f) => f.id === activeFinding);
+    Object.assign(target, {
+      claim: el('editClaim').value.trim(),
+      ruleId: el('ruleId').value.trim(),
+      decision: el('decision').value.trim(),
+      status: el('disposition').value,
+    });
+  }, '判断已保存。');
   savingReview = false;
 });
-el('source').onchange = () => { activeSource = el('source').value; el('reader').value = source().text; renderRevision(); };
+el('source').onchange = () => {
+  activeSource = el('source').value;
+  el('reader').value = source().text;
+  renderRevision();
+};
 el('finding').onchange = () => {
   if (dirtyReview()) {
     el('finding').value = activeFinding;
     msg('请先保存正在编辑的判断。');
     return;
   }
-  activeFinding = el('finding').value; renderFinding();
+  activeFinding = el('finding').value;
+  renderFinding();
 };
 el('query').oninput = search;
 el('cite').onclick = () => {
-  const reader = el('reader'), start = reader.selectionStart, end = reader.selectionEnd;
-  const quote = reader.value.slice(start,end);
-  if (!quote.trim()) { msg('请先在材料正文内选中原文。'); return; }
-  update(d => {
-    const target = d.findings.find(f => f.id === activeFinding);
+  const reader = el('reader'),
+    start = reader.selectionStart,
+    end = reader.selectionEnd;
+  const quote = reader.value.slice(start, end);
+  if (!quote.trim()) {
+    msg('请先在材料正文内选中原文。');
+    return;
+  }
+  update((d) => {
+    const target = d.findings.find((f) => f.id === activeFinding);
     const role = el('role').value;
-    if (target.citations.some(c=>c.source === activeSource && c.start === start && c.end === end && c.role === role))
+    if (
+      target.citations.some(
+        (c) => c.source === activeSource && c.start === start && c.end === end && c.role === role
+      )
+    )
       throw Error('这段原文已经按该关系引用。');
-    target.citations.push({source:activeSource,start,end,quote,role});
+    target.citations.push({ source: activeSource, start, end, quote, role });
     target.status = 'open';
-  },'引文已加入，判断待确认。');
+  }, '引文已加入，判断待确认。');
 };
-function download(name,type,content) {
+function download(name, type, content) {
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([content],{type}));
-  link.download = name; link.click();
-  setTimeout(()=>URL.revokeObjectURL(link.href),1500);
+  link.href = URL.createObjectURL(new Blob([content], { type }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1500);
 }
-el('backup').onclick = () => {if (savedForAction()) download('research-notebook.json','application/json',JSON.stringify(book,null,2));};
-el('export').onclick = () => {if (savedForAction()) download('research-brief.md','text/markdown;charset=utf-8',Notebook.brief(book));};
+el('backup').onclick = () => {
+  if (savedForAction())
+    download('research-notebook.json', 'application/json', JSON.stringify(book, null, 2));
+};
+el('export').onclick = () => {
+  if (savedForAction())
+    download('research-brief.md', 'text/markdown;charset=utf-8', Notebook.brief(book));
+};
 el('exportRules').onclick = () => {
   if (!savedForAction()) return;
   try {
-    download('BUSINESS_RULES.md','text/markdown;charset=utf-8',Notebook.rulesMarkdown(book));
+    download('BUSINESS_RULES.md', 'text/markdown;charset=utf-8', Notebook.rulesMarkdown(book));
     msg('已导出带编号的已确认规则及其依据。');
-  } catch(error) { msg(error.message); }
+  } catch (error) {
+    msg(error.message);
+  }
 };
-function replace(next,note) {
+function replace(next, note) {
   Notebook.validate(next);
-  if ((hasDraft() || book.sources.length || book.findings.length || book.title !== '需求调研') && !confirm('用新笔记替换当前笔记和表单草稿？可先取消并保存 JSON。')) return;
-  book = structuredClone(next); activeSource = ''; activeFinding = '';
-  el('addSource').reset(); el('addFinding').reset(); el('query').value = '';
-  render(); persist(note);
+  if (
+    (hasDraft() || book.sources.length || book.findings.length || book.title !== '需求调研') &&
+    !confirm('用新笔记替换当前笔记和表单草稿？可先取消并保存 JSON。')
+  )
+    return;
+  book = structuredClone(next);
+  activeSource = '';
+  activeFinding = '';
+  el('addSource').reset();
+  el('addFinding').reset();
+  el('query').value = '';
+  render();
+  persist(note);
 }
-el('sample').onclick = () => replace(ResearchExample,'已打开虚构示例。');
+el('sample').onclick = () => replace(ResearchExample, '已打开虚构示例。');
 el('restore').onclick = () => el('upload').click();
 el('upload').onchange = async () => {
   try {
     const file = el('upload').files[0];
-    if (file) replace(JSON.parse(await file.text()),'笔记已导入。');
-  } catch (error) { msg('导入失败，当前笔记已保留。' + error.message); }
-  finally { el('upload').value = ''; }
+    if (file) replace(JSON.parse(await file.text()), '笔记已导入。');
+  } catch (error) {
+    msg('导入失败，当前笔记已保留。' + error.message);
+  } finally {
+    el('upload').value = '';
+  }
 };
 try {
   const previous = localStorage.getItem(storageKey);
@@ -322,5 +514,7 @@ try {
   storageBlocked = true;
   msg('无法读取本机暂存。请用 JSON 保存本轮笔记。');
 }
-window.addEventListener('beforeunload',event => { if (pending || hasDraft()) event.preventDefault(); });
+window.addEventListener('beforeunload', (event) => {
+  if (pending || hasDraft()) event.preventDefault();
+});
 render();

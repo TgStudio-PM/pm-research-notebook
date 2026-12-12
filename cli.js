@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const {randomUUID} = require('node:crypto');
+const { randomUUID } = require('node:crypto');
 const Notebook = require('./notebook');
 const Proposals = require('./proposals');
 const help = `需求调研笔记 · 本地命令行
@@ -18,78 +18,134 @@ const help = `需求调研笔记 · 本地命令行
 prepare 只使用列出的材料。add 纳入通过引文核验的候选，状态为待确认。
 所有命令在本机处理文件。退出码为 0（完成）或 2（输入或输出错误）。`;
 async function read(file) {
-  try{
-    const bytes=await fs.readFile(file);
-    return new TextDecoder('utf-8',{fatal:true}).decode(bytes).replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
-  }catch(error){throw Error(file+' · '+error.message);}
+  try {
+    const bytes = await fs.readFile(file);
+    return new TextDecoder('utf-8', { fatal: true })
+      .decode(bytes)
+      .replace(/^\uFEFF/, '')
+      .replace(/\r\n?/g, '\n');
+  } catch (error) {
+    throw Error(file + ' · ' + error.message);
+  }
 }
 async function json(file) {
-  try{return JSON.parse(await read(file));}
-  catch(error){throw Error('读取 JSON 失败 · '+error.message);}
+  try {
+    return JSON.parse(await read(file));
+  } catch (error) {
+    throw Error('读取 JSON 失败 · ' + error.message);
+  }
 }
-async function write(file,text,replace) {
-  if(!replace){
+async function write(file, text, replace) {
+  if (!replace) {
     let handle;
-    try{handle=await fs.open(file,'wx');}
-    catch(error){if(error.code==='EEXIST')throw Error('输出已存在，请换用新文件名或指定 --replace');throw error;}
-    try{await handle.writeFile(text,'utf8');}
-    catch(error){await handle.close();await fs.unlink(file).catch(()=>{});throw error;}
-    await handle.close();return;
-  }
-  const temporary=path.join(path.dirname(path.resolve(file)),'.research-'+randomUUID()+'.tmp');
-  try{await fs.writeFile(temporary,text,{flag:'wx'});await fs.rename(temporary,file);}
-  finally{await fs.unlink(temporary).catch(error=>{if(error.code!=='ENOENT')throw error;});}
-}
-function count(args,min,max=min){
-  if(args.length<min || args.length>max)throw Error('参数数量有误，运行 node cli.js --help 查看用法');
-}
-const stringify=obj=>JSON.stringify(obj,null,2)+'\n';
-async function main(argv) {
-  const [command,...rest]=argv;
-  if(!command || command==='--help' || command==='-h'){console.log(help);return;}
-  const replace=rest.at(-1)==='--replace';
-  const args=replace?rest.slice(0,-1):rest;
-  if(command==='init'){
-    count(args,3,Infinity);
-    const [title,dest,...files]=args,book=Notebook.empty();book.title=title;
-    for(const [i,file] of files.entries())book.sources.push({id:'S'+(i+1),name:path.basename(file),text:await read(file)});
-    await write(dest,stringify(Notebook.validate(book)),replace);
-    console.log('已创建 '+dest+'，含 '+book.sources.length+' 份材料。');return;
-  }
-  if(!['list','prepare','preview','add','brief','rules'].includes(command))throw Error('未知命令 '+command);
-  const limits={list:[1,1],prepare:[3,Infinity],preview:[2,2],add:[3,3],brief:[2,2],rules:[2,2]};
-  count(args,...limits[command]);
-  const book=Notebook.validate(await json(args[0]));
-  if(command==='list'){
-    console.log(book.title+' · '+book.findings.length+' 条判断');
-    for(const s of book.sources)console.log(s.id+'\t'+s.name+'\t'+s.text.split('\n').length+' 行');
+    try {
+      handle = await fs.open(file, 'wx');
+    } catch (error) {
+      if (error.code === 'EEXIST') throw Error('输出已存在，请换用新文件名或指定 --replace');
+      throw error;
+    }
+    try {
+      await handle.writeFile(text, 'utf8');
+    } catch (error) {
+      await handle.close();
+      await fs.unlink(file).catch(() => {});
+      throw error;
+    }
+    await handle.close();
     return;
   }
-  if(command==='prepare'){
-    const ids=args.slice(2);
-    if(ids.some(id=>!book.sources.some(s=>s.id===id)))throw Error('选择了不存在的材料编号，请先用 list 核对');
-    await write(args[1],Proposals.task(book,ids),replace);console.log('已写入任务 '+args[1]);return;
+  const temporary = path.join(
+    path.dirname(path.resolve(file)),
+    '.research-' + randomUUID() + '.tmp'
+  );
+  try {
+    await fs.writeFile(temporary, text, { flag: 'wx' });
+    await fs.rename(temporary, file);
+  } finally {
+    await fs.unlink(temporary).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
   }
-  if(command==='brief' || command==='rules'){
-    const text=command==='brief'?Notebook.brief(book):Notebook.rulesMarkdown(book);
-    await write(args[1],text,replace);console.log('已写入 '+args[1]);return;
+}
+function count(args, min, max = min) {
+  if (args.length < min || args.length > max)
+    throw Error('参数数量有误，运行 node cli.js --help 查看用法');
+}
+const stringify = (obj) => JSON.stringify(obj, null, 2) + '\n';
+async function main(argv) {
+  const [command, ...rest] = argv;
+  if (!command || command === '--help' || command === '-h') {
+    console.log(help);
+    return;
   }
-  const candidates=Proposals.preview(book,await json(args[1]));
-  if(command==='preview'){
-    console.log('可纳入 '+candidates.length+' 条新增候选。');
-    for(const [index,f] of candidates.entries()){
-      console.log('\n'+(index+1)+'. '+f.claim);
-      for(const c of f.citations){
-        const s=book.sources.find(s=>s.id===c.source),lines=Notebook.lines(s,c.start,c.end);
-        console.log('  '+Notebook.labels[c.role]+' · '+s.name+' L'+lines.join('–')+'　'+c.quote);
+  const replace = rest.at(-1) === '--replace';
+  const args = replace ? rest.slice(0, -1) : rest;
+  if (command === 'init') {
+    count(args, 3, Infinity);
+    const [title, dest, ...files] = args,
+      book = Notebook.empty();
+    book.title = title;
+    for (const [i, file] of files.entries())
+      book.sources.push({ id: 'S' + (i + 1), name: path.basename(file), text: await read(file) });
+    await write(dest, stringify(Notebook.validate(book)), replace);
+    console.log('已创建 ' + dest + '，含 ' + book.sources.length + ' 份材料。');
+    return;
+  }
+  if (!['list', 'prepare', 'preview', 'add', 'brief', 'rules'].includes(command))
+    throw Error('未知命令 ' + command);
+  const limits = {
+    list: [1, 1],
+    prepare: [3, Infinity],
+    preview: [2, 2],
+    add: [3, 3],
+    brief: [2, 2],
+    rules: [2, 2],
+  };
+  count(args, ...limits[command]);
+  const book = Notebook.validate(await json(args[0]));
+  if (command === 'list') {
+    console.log(book.title + ' · ' + book.findings.length + ' 条判断');
+    for (const s of book.sources)
+      console.log(s.id + '\t' + s.name + '\t' + s.text.split('\n').length + ' 行');
+    return;
+  }
+  if (command === 'prepare') {
+    const ids = args.slice(2);
+    if (ids.some((id) => !book.sources.some((s) => s.id === id)))
+      throw Error('选择了不存在的材料编号，请先用 list 核对');
+    await write(args[1], Proposals.task(book, ids), replace);
+    console.log('已写入任务 ' + args[1]);
+    return;
+  }
+  if (command === 'brief' || command === 'rules') {
+    const text = command === 'brief' ? Notebook.brief(book) : Notebook.rulesMarkdown(book);
+    await write(args[1], text, replace);
+    console.log('已写入 ' + args[1]);
+    return;
+  }
+  const candidates = Proposals.preview(book, await json(args[1]));
+  if (command === 'preview') {
+    console.log('可纳入 ' + candidates.length + ' 条新增候选。');
+    for (const [index, f] of candidates.entries()) {
+      console.log('\n' + (index + 1) + '. ' + f.claim);
+      for (const c of f.citations) {
+        const s = book.sources.find((s) => s.id === c.source),
+          lines = Notebook.lines(s, c.start, c.end);
+        console.log(
+          '  ' + Notebook.labels[c.role] + ' · ' + s.name + ' L' + lines.join('–') + '　' + c.quote
+        );
       }
-      if(f.decision)console.log('  追问　'+f.decision);
+      if (f.decision) console.log('  追问　' + f.decision);
     }
     return;
   }
-  book.findings.push(...candidates.map(f=>({...f,id:randomUUID()})));
-  await write(args[2],stringify(Notebook.validate(book)),replace);
-  console.log('已写入 '+args[2]+'，新增 '+candidates.length+' 条待确认判断。');
+  book.findings.push(...candidates.map((f) => ({ ...f, id: randomUUID() })));
+  await write(args[2], stringify(Notebook.validate(book)), replace);
+  console.log('已写入 ' + args[2] + '，新增 ' + candidates.length + ' 条待确认判断。');
 }
-if(require.main===module)main(process.argv.slice(2)).catch(error=>{console.error(error.message);process.exitCode=2;});
-module.exports={main};
+if (require.main === module)
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error.message);
+    process.exitCode = 2;
+  });
+module.exports = { main };

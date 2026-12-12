@@ -252,16 +252,15 @@ function clearProposals() {
 }
 el('taskDownload').onclick = async () => {
   if (!savedForAction()) return;
+  const taskBook = book;
   try {
     const ids = Array.from(
       el('taskSources').querySelectorAll('input:checked'),
       (node) => node.value
     );
-    download(
-      'research-task.md',
-      'text/markdown;charset=utf-8',
-      await ResearchProposals.task(book, ids)
-    );
+    const content = await ResearchProposals.task(taskBook, ids);
+    if (book !== taskBook) return;
+    download('research-task.md', 'text/markdown;charset=utf-8', content);
     msg('已生成本轮调研任务，包含 ' + ids.length + ' 份材料。');
   } catch (error) {
     msg(error.message);
@@ -537,6 +536,11 @@ function replace(next, note) {
   )
     return;
   book = structuredClone(next);
+  el('taskSources').replaceChildren();
+  el('originalTask').value = '';
+  el('clearTask').hidden = true;
+  el('proposalFile').value = '';
+  el('upload').value = '';
   activeSource = '';
   activeFinding = '';
   el('addSource').reset();
@@ -548,13 +552,15 @@ function replace(next, note) {
 el('sample').onclick = () => replace(ResearchExample, '已打开虚构示例。');
 el('restore').onclick = () => el('upload').click();
 el('upload').onchange = async () => {
+  const file = el('upload').files[0];
   try {
-    const file = el('upload').files[0];
-    if (file) replace(JSON.parse(await readTextFile(file)), '笔记已导入。');
+    if (!file) return;
+    const content = await readTextFile(file);
+    if (el('upload').files[0] === file) replace(JSON.parse(content), '笔记已导入。');
   } catch (error) {
-    msg('导入失败，当前笔记已保留。' + error.message);
+    if (el('upload').files[0] === file) msg('导入失败，当前笔记已保留。' + error.message);
   } finally {
-    el('upload').value = '';
+    if (el('upload').files[0] === file) el('upload').value = '';
   }
 };
 try {

@@ -85,11 +85,32 @@ async function run(engine) {
     assert.equal(await page.locator('#hits button').first().innerText(), '班次访谈 · L1 · 跨页样本 1');
     await page.locator('#query').fill('不匹配字符');
     assert.equal(await page.locator('#hitRange').innerText(), '无匹配行。');
-    await page.setViewportSize({ width: 390, height: 844 });
-    assert.ok(
-      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-      '页面不能产生横向溢出'
-    );
+    // Different notebooks can use the same local material IDs.
+    await page.locator('#assistantPanel > summary').click();
+    const chosen = page.locator('#taskSources input').first();
+    await chosen.check();
+    await page.locator('#originalTask').setInputFiles(original);
+    const other = {
+      schema: 1, title: '另一份调研', findings: [],
+      sources: [{id: await chosen.inputValue(), name: '另一组材料', text: '仅供本课题选择'}],
+    };
+    await page.locator('#upload').setInputFiles({ name: 'another.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(other)) });
+    await page.waitForFunction(() => document.querySelector('#title').value === '另一份调研');
+    assert.equal(await page.locator('#taskSources input:checked').count(), 0);
+    assert.equal(await page.locator('#originalTask').evaluate(el => el.files.length), 0);
+    assert.ok(await page.locator('#clearTask').isHidden());
+    await page.locator('#taskSources input').check();
+    const freshTask = await download(page, '#taskDownload');
+    assert.match(freshTask, /仅供本课题选择/);
+    assert.ok(!freshTask.includes('跨页样本'));
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')]
+        .filter(element => element.getBoundingClientRect().right > innerWidth + 1)
+        .map(element => [element.id || element.tagName, element.getBoundingClientRect().right]));
+      assert.deepEqual(overflow, [], '窄屏内容须留在可见区域内');
+    }
     assert.deepEqual(errors, []);
     console.log(engine, browser.version(), 'offline workflow passed');
   } finally {

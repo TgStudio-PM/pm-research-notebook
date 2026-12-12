@@ -4,6 +4,8 @@
 
 四个工具如何接续，可按[退回借阅单的完整演练](https://github.com/TgStudio-PM/pm-journey-check/tree/main/examples/workflow)复跑，从访谈引文追到候选版本的浏览器截图。
 
+**直接使用**　下载[单文件离线工作台](https://github.com/TgStudio-PM/pm-research-notebook/releases/latest/download/PM-Research-Notebook.html)，双击 HTML 即可打开。需要源码时使用仓库 ZIP。维护者运行 `node tools/build-offline.cjs PM-Research-Notebook.html` 可从源码生成相同的单文件版本。
+
 ![续借判断旁保留支持引文和反例，可在左侧定位原文](examples/workbench.png)
 
 ## 走一遍续借评审

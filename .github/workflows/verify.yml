@@ -15,3 +15,5 @@ jobs:
       - run: node checks/node_modules/playwright-core/cli.js install --with-deps chromium firefox
       - run: node checks/offline.cjs chromium
       - run: node checks/offline.cjs firefox
+      - run: node tools/build-offline.cjs "$RUNNER_TEMP/PM-Research-Notebook.html"
+      - run: node checks/offline.cjs chromium "$RUNNER_TEMP/PM-Research-Notebook.html"

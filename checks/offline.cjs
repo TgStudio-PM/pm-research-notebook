@@ -18,7 +18,8 @@ async function run(engine) {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('dialog', (dialog) => dialog.accept());
-    await page.goto(pathToFileURL(path.join(root, 'index.html')).href);
+    const entry = process.argv[3] ? path.resolve(process.argv[3]) : path.join(root, 'index.html');
+    await page.goto(pathToFileURL(entry).href);
     await page.locator('#sample').click();
     await page.locator('#assistantPanel > summary').click();
     await page.locator('#taskSources input').last().check();
@@ -47,13 +48,11 @@ async function run(engine) {
     const saved = JSON.parse(await download(page, '#backup'));
     assert.equal(saved.findings.length, 2);
     await page.reload();
-    await page
-      .locator('#upload')
-      .setInputFiles({
-        name: 'reviewed.json',
-        mimeType: 'application/json',
-        buffer: Buffer.from(JSON.stringify(saved)),
-      });
+    await page.locator('#upload').setInputFiles({
+      name: 'reviewed.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(saved)),
+    });
     await page.waitForFunction(() =>
       document.getElementById('status').textContent.includes('已导入')
     );

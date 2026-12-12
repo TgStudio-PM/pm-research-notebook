@@ -10,7 +10,7 @@ const finding = () => book.findings.find(f => f.id === activeFinding);
 const id = () => crypto.randomUUID();
 function dirtyReview() {
   const f = finding();
-  return f && (el('editClaim').value !== f.claim || el('decision').value !== f.decision || el('disposition').value !== f.status);
+  return f && (el('editClaim').value !== f.claim || el('decision').value !== f.decision || el('disposition').value !== f.status || el('ruleId').value !== (f.ruleId || ''));
 }
 function hasDraft() {
   return dirtyReview() || el('title').value !== book.title || ['name','body','claim'].some(key => el(key).value.trim());
@@ -45,6 +45,7 @@ function renderFinding() {
   const f = finding();
   el('review').hidden = !f;
   el('editClaim').value = f?.claim || '';
+  el('ruleId').value = f?.ruleId || '';
   el('decision').value = f?.decision || '';
   el('disposition').value = f?.status || 'open';
   el('citations').replaceChildren(...(f?.citations || []).map((c,index) => {
@@ -197,7 +198,7 @@ form('review',() => {
   savingReview = true;
   update(d => {
   const target = d.findings.find(f => f.id === activeFinding);
-  Object.assign(target,{claim:el('editClaim').value.trim(),decision:el('decision').value.trim(),status:el('disposition').value});
+  Object.assign(target,{claim:el('editClaim').value.trim(),ruleId:el('ruleId').value.trim(),decision:el('decision').value.trim(),status:el('disposition').value});
   },'判断已保存。');
   savingReview = false;
 });
@@ -232,6 +233,13 @@ function download(name,type,content) {
 }
 el('backup').onclick = () => {if (savedForAction()) download('research-notebook.json','application/json',JSON.stringify(book,null,2));};
 el('export').onclick = () => {if (savedForAction()) download('research-brief.md','text/markdown;charset=utf-8',Notebook.brief(book));};
+el('exportRules').onclick = () => {
+  if (!savedForAction()) return;
+  try {
+    download('BUSINESS_RULES.md','text/markdown;charset=utf-8',Notebook.rulesMarkdown(book));
+    msg('已导出带编号的已确认规则及其依据。');
+  } catch(error) { msg(error.message); }
+};
 function replace(next,note) {
   Notebook.validate(next);
   if ((hasDraft() || book.sources.length || book.findings.length || book.title !== '需求调研') && !confirm('用新笔记替换当前笔记和表单草稿？可先取消并保存 JSON。')) return;

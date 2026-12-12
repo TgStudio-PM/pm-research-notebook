@@ -13,9 +13,9 @@
 <section><h2>评审判断</h2><form id="addFinding"><label>新增待核对判断<input id="claim" required placeholder="例如 续借应保留原借阅记录"></label><button>建立判断</button></form>
 <label>当前判断<select id="finding"></select></label>
 <div id="citations"></div>
-<form id="review"><label>判断表述<input id="editClaim" required></label><label>确认或追问记录<textarea id="decision" rows="3" placeholder="写明确认依据、反例处置，或需要追问的问题"></textarea></label>
+<form id="review"><label>判断表述<input id="editClaim" required></label><label>规则编号（同步业务规则时填写）<input id="ruleId" placeholder="例如 BR-001"></label><label>确认或追问记录<textarea id="decision" rows="3" placeholder="写明确认依据、反例处置，或需要追问的问题"></textarea></label>
 <label>判断状态<select id="disposition"><option value="open">待确认</option><option value="confirmed">已确认</option></select></label><button>保存判断</button></form>
-</section></div>
+<button id="exportRules">导出已确认规则表</button></section></div>
 <details id="assistantPanel"><summary>交给 Coding Agent 起草判断</summary>
 <p>勾选可以交给 Agent 的材料，下载任务文件。将文件交给你已有的 Coding Agent，再导入它返回的 JSON。任务包含所选材料的完整原文。</p>
 <fieldset><legend>本次任务材料</legend><div id="taskSources"></div></fieldset>

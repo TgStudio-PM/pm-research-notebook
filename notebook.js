@@ -15,7 +15,7 @@
   function validate(book) {
     if (book?.schema !== 1) throw Error('无法读取此笔记版本');
     required(book.title,'调研题目');
-    const sources = new Map(), ids = new Set();
+    const sources = new Map(), ids = new Set(), ruleIds = new Set();
     for (const s of arrayOfObjects(book.sources,'材料列表')) {
       required(s.id,'材料编号'); required(s.name,'材料名称'); required(s.text,'材料正文');
       if (s.text.includes('\r')) throw Error('材料换行须使用 LF');
@@ -26,6 +26,10 @@
       required(f.id,'判断编号'); required(f.claim,'判断');
       if (ids.has(f.id)) throw Error('判断编号重复');
       ids.add(f.id);
+      if (f.ruleId !== undefined && (typeof f.ruleId!=='string' || (f.ruleId && !/^[A-Za-z0-9][\w.-]*$/.test(f.ruleId))))
+        throw Error('规则编号应以字母或数字开头，可包含点、短横线及下划线');
+      if (f.ruleId && ruleIds.has(f.ruleId)) throw Error('规则编号重复');
+      if (f.ruleId) ruleIds.add(f.ruleId);
       if (!['open','confirmed'].includes(f.status)) throw Error('未知判断状态');
       if (typeof f.decision !== 'string') throw Error('确认说明格式有误');
       for (const c of arrayOfObjects(f.citations,'引文列表')) {
@@ -77,7 +81,25 @@
     }
     return out.join('\n');
   }
-  const api = {empty,validate,labels,lines,search,brief};
+  function rulesMarkdown(book) {
+    validate(book);
+    const confirmed = book.findings.filter(f=>f.status==='confirmed');
+    if (!confirmed.length) throw Error('请先确认至少一条有依据的判断');
+    if (confirmed.some(f=>!f.ruleId)) throw Error('请为每条已确认判断填写稳定的规则编号后再导出');
+    const inline = text => String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+      .replace(/([\\|`*_\[\]])/g,'\\$1').replace(/\s+/g,' ').trim();
+    const byId = new Map(book.sources.map(s=>[s.id,s]));
+    const out=['# 业务规则','','| 编号 | 规则 | 状态 | 依据 | 确认说明 |','| --- | --- | --- | --- | --- |'];
+    for (const f of confirmed) {
+      const evidence=f.citations.map(c=>{
+        const s=byId.get(c.source),[a,b]=lines(s,c.start,c.end);
+        return labels[c.role]+' / '+s.name+' L'+a+'–'+b+'「'+c.quote+'」';
+      }).join('；');
+      out.push('| '+[f.ruleId,...[f.claim,'已确认',evidence,f.decision].map(inline)].join(' | ')+' |');
+    }
+    return out.join('\n')+'\n';
+  }
+  const api = {empty,validate,labels,lines,search,brief,rulesMarkdown};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else globalThis.Notebook = api;
 })();

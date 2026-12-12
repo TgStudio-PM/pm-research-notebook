@@ -1,0 +1,27 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const cp=require('node:child_process'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+const cli=path.resolve(__dirname,'../cli.js');
+function run(args,cwd){return cp.spawnSync(process.execPath,[cli,...args],{cwd,encoding:'utf8'});}
+test('从 UTF-8 文件建笔记、限制材料范围、核对候选并生成交接稿',async t=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'notebook-cli-'));
+  t.after(async()=>{if(path.dirname(path.resolve(dir))===path.resolve(os.tmpdir()) && path.basename(dir).startsWith('notebook-cli-'))await fs.rm(dir,{recursive:true,force:true});});
+  await fs.writeFile(path.join(dir,'原文.md'),'\uFEFF借阅记录\r\n同馆沿用编号');
+  await fs.writeFile(path.join(dir,'另一个.md'),'未选材料');
+  assert.equal(run(['init','续借','book.json','原文.md','另一个.md'],dir).status,0);
+  assert.match(run(['list','book.json'],dir).stdout,/S1\s+原文.md/);
+  assert.equal(run(['prepare','book.json','task.md','S1'],dir).status,0);
+  assert.ok(!(await fs.readFile(path.join(dir,'task.md'),'utf8')).includes('未选材料'));
+  assert.equal(run(['prepare','book.json','task.md','不存在'],dir).status,2);
+  const response={schema:1,question:'续借',proposals:[{claim:'同馆保留编号',followUp:'核对跨馆情形',citations:[{sourceId:'S1',line:2,quote:'同馆沿用编号',role:'supports'}]}]};
+  await fs.writeFile(path.join(dir,'proposal.json'),JSON.stringify(response));
+  assert.match(run(['preview','book.json','proposal.json'],dir).stdout,/原文.md L2–2/);
+  assert.equal(run(['add','book.json','proposal.json','next.json'],dir).status,0);
+  assert.equal(run(['add','book.json','proposal.json','next.json'],dir).status,2);
+  const next=JSON.parse(await fs.readFile(path.join(dir,'next.json'),'utf8'));
+  assert.equal(next.findings[0].status,'open');assert.equal(next.findings.length,1);
+  assert.equal(run(['brief','next.json','brief.md'],dir).status,0);assert.match(await fs.readFile(path.join(dir,'brief.md'),'utf8'),/待确认/);
+  assert.equal(run(['rules','next.json','rules.md'],dir).status,2);
+  assert.equal(run(['add','next.json','proposal.json','next.json','--replace'],dir).status,0);
+  assert.equal(JSON.parse(await fs.readFile(path.join(dir,'next.json'),'utf8')).findings.length,1);
+});

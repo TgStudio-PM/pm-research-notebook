@@ -33,6 +33,16 @@
 
 ## 开发与复验
 
+如果原始访谈和走查记录已经在自己的项目目录里，可用 Node.js 20+ 直接建笔记并给 Coding Agent 准备输入。以下命令中的材料路径和题目可换成自己的，输出留在使用者项目中。
+
+```sh
+node cli.js init "续借的适用范围" notebook.json interview.md walkthrough.md
+node cli.js list notebook.json
+node cli.js prepare notebook.json research-task.md S1 S2
+```
+
+让 Coding Agent 按 research-task.md 生成候选 JSON 后，用 `node cli.js preview notebook.json candidates.json` 逐条查看原文与行号。确认要纳入后运行 `node cli.js add notebook.json candidates.json reviewed.json`。新增条目均待确认，可用页面导入 reviewed.json 继续评审，也可执行 `node cli.js brief reviewed.json brief.md` 导出。默认新建输出，重复运行可另选文件名或显式使用 `--replace`。完整命令见 `node cli.js --help`。
+
 页面使用原生 HTML、CSS 和 JavaScript，无需构建、服务端或密钥。Node.js 20+ 可运行 `node --test` 复验检索、引文还原和导入校验。
 
 可在 [PM-product-workflow](https://github.com/TgStudio-PM/PM-product-workflow) 的「明确需求、查影响」阶段使用。项目采用 [MIT 许可证](LICENSE)。

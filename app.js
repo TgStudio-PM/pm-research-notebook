@@ -179,6 +179,7 @@ function renderFinding() {
   const f = finding();
   renderHistory(f);
   el('review').hidden = !f;
+  el('exportFinding').hidden = !f;
   el('editClaim').value = f?.claim || '';
   el('ruleId').value = f?.ruleId || '';
   el('decision').value = f?.decision || '';
@@ -518,6 +519,10 @@ el('backup').onclick = () => {
 el('export').onclick = () => {
   if (savedForAction())
     download('research-brief.md', 'text/markdown;charset=utf-8', Notebook.brief(book));
+};
+el('exportFinding').onclick = () => {
+  if (savedForAction() && finding())
+    download('research-finding.md', 'text/markdown;charset=utf-8', Notebook.brief(book, [activeFinding]));
 };
 el('exportRules').onclick = () => {
   if (!savedForAction()) return;

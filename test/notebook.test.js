@@ -70,3 +70,20 @@ test('Markdown 中的原始 HTML 和链接以文本呈现', () => {
   assert.ok(!md.includes('<b>'));
   assert.ok(!md.includes('[评审](x)'));
 });
+
+test('选定判断只包含其中的依据，保留原材料序号及反例', () => {
+  const book = sample();
+  book.sources.unshift({id: 'other', name: '内部纪要', text: '另一个业务结论'});
+  book.findings.push({id: 'private', claim: '其他需求', decision: '内部说明', status: 'open', citations: []});
+  const f = book.findings[0];
+  f.citations.push({source: 'S', start: 10, end: 14, quote: '另有例外', role: 'challenges'});
+  f.ruleId = 'BR007';
+  const one = brief(book, ['F']);
+  assert.match(one, /选定判断 1 条，引用材料 1 份/);
+  assert.match(one, /规则编号　BR007/);
+  assert.match(one, /反例/);
+  assert.match(one, /访谈（材料 2），第 3–3 行/);
+  assert.doesNotMatch(one, /内部纪要|另一个业务结论|其他需求|内部说明/);
+  assert.match(brief(book), /其他需求/);
+  for (const ids of [[], ['F','F'], ['missing']]) assert.throws(() => brief(book, ids));
+});

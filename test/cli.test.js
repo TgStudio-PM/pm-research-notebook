@@ -45,6 +45,10 @@ test('从 UTF-8 文件建笔记、限制材料范围、核对候选并生成交�
   assert.equal(next.findings.length, 1);
   assert.equal(run(['brief', 'next.json', 'brief.md'], dir).status, 0);
   assert.match(await fs.readFile(path.join(dir, 'brief.md'), 'utf8'), /待确认/);
+  assert.match(run(['list', 'next.json', '--findings'], dir).stdout, /同馆保留编号/);
+  assert.equal(run(['brief', 'next.json', 'selected.md', '--findings', next.findings[0].id], dir).status, 0);
+  assert.equal(run(['brief', 'next.json', 'absent.md', '--findings', 'missing'], dir).status, 2);
+  assert.equal(run(['brief', 'next.json', 'absent.md', '--findings'], dir).status, 2);
   assert.equal(run(['rules', 'next.json', 'rules.md'], dir).status, 2);
   assert.equal(run(['add', 'next.json', 'proposal.json', 'next.json', '--replace'], dir).status, 0);
   assert.equal(

@@ -60,6 +60,11 @@ async function run(engine) {
     );
     const saved = JSON.parse(await download(page, '#backup'));
     assert.equal(saved.findings.length, 2);
+    const active = await page.locator('#finding').inputValue();
+    const oneFinding = await download(page, '#exportFinding');
+    assert.match(oneFinding, /选定判断 1 条/);
+    assert.ok(oneFinding.includes(saved.findings.find(f => f.id === active).claim));
+    assert.ok(!oneFinding.includes(saved.findings.find(f => f.id !== active).claim));
     const lines = Array.from({length: 121}, (_, i) => '跨页样本 ' + (i + 1));
     saved.sources.push({id: 'long-record', name: '班次访谈', text: lines.join('\n')});
     await page.reload();

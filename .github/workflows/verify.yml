@@ -11,3 +11,7 @@ jobs:
         with:
           node-version: 22
       - run: node --test
+      - run: npm ci --prefix checks --ignore-scripts
+      - run: node checks/node_modules/playwright-core/cli.js install --with-deps chromium firefox
+      - run: node checks/offline.cjs chromium
+      - run: node checks/offline.cjs firefox

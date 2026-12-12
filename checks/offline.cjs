@@ -1,0 +1,75 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium, firefox } = require('playwright-core');
+const root = path.resolve(__dirname, '..');
+async function download(page, selector) {
+  const ready = page.waitForEvent('download');
+  await page.locator(selector).click();
+  return fs.readFile(await (await ready).path(), 'utf8');
+}
+async function run(engine) {
+  if (!['chromium', 'firefox'].includes(engine)) throw Error('请选择 chromium 或 firefox');
+  const browser = await (engine === 'firefox' ? firefox : chromium).launch();
+  try {
+    const page = await browser.newPage({ offline: true, viewport: { width: 1100, height: 800 } });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('dialog', (dialog) => dialog.accept());
+    await page.goto(pathToFileURL(path.join(root, 'index.html')).href);
+    await page.locator('#sample').click();
+    await page.locator('#assistantPanel > summary').click();
+    await page.locator('#taskSources input').last().check();
+    const packet = await download(page, '#taskDownload');
+    assert.match(packet, /任务清单/);
+    assert.ok(!packet.includes('我打开借阅详情时'));
+    const original = {
+      name: 'research-task.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from(packet),
+    };
+    await page.locator('#originalTask').setInputFiles(original);
+    await page
+      .locator('#proposalFile')
+      .setInputFiles(path.join(root, 'examples', 'candidate-findings.json'));
+    await page.locator('#proposalPreview input').check();
+    await page.locator('#acceptProposals').click();
+    assert.equal(await page.locator('#disposition').inputValue(), 'open');
+    await page.getByRole('button', { name: '定位原文' }).first().click();
+    assert.equal(
+      await page
+        .locator('#reader')
+        .evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd)),
+      '遇到跨馆归还时，柜台会建立一条独立的转交流水。'
+    );
+    const saved = JSON.parse(await download(page, '#backup'));
+    assert.equal(saved.findings.length, 2);
+    await page.reload();
+    await page
+      .locator('#upload')
+      .setInputFiles({
+        name: 'reviewed.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(saved)),
+      });
+    await page.waitForFunction(() =>
+      document.getElementById('status').textContent.includes('已导入')
+    );
+    assert.equal(await page.locator('#finding option').count(), 2);
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      '页面不能产生横向溢出'
+    );
+    assert.deepEqual(errors, []);
+    console.log(engine, browser.version(), 'offline workflow passed');
+  } finally {
+    await browser.close();
+  }
+}
+run(process.argv[2] || 'chromium').catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

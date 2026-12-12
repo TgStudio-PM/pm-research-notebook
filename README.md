@@ -4,6 +4,8 @@
 
 四个工具如何接续，可按[退回借阅单的完整演练](https://github.com/TgStudio-PM/pm-journey-check/tree/main/examples/workflow)复跑，从访谈引文追到候选版本的浏览器截图。
 
+![续借判断旁保留支持引文和反例，可在左侧定位原文](examples/workbench.png)
+
 ## 走一遍续借评审
 
 下载仓库 ZIP 并解压，双击 `index.html`。在近期 Chrome、Edge 或 Firefox 中使用。
@@ -63,3 +65,5 @@ node cli.js add workflow.json examples/workflow-candidates.json reviewed-workflo
 ```
 
 可在 [PM-product-workflow](https://github.com/TgStudio-PM/PM-product-workflow) 的「明确需求、查影响」阶段使用。项目采用 [MIT 许可证](LICENSE)。
+
+维护者可复跑离线浏览器检查。执行 `npm ci --prefix checks`，再运行 `node checks/node_modules/playwright-core/cli.js install chromium firefox`。分别用 `node checks/offline.cjs chromium` 和 `node checks/offline.cjs firefox` 从本地文件入口复验。日常使用工作台只需解压并打开 index.html。

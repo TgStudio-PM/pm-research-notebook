@@ -44,6 +44,11 @@
           </details>
           <label>跨材料查找<input type="search" id="query" placeholder="输入原文关键词" /></label>
           <div id="hits"></div>
+          <div id="hitNavigation" hidden>
+            <button id="prevHits" type="button">上一页匹配</button>
+            <span id="hitRange" aria-live="polite"></span>
+            <button id="nextHits" type="button">下一页匹配</button>
+          </div>
           <label>当前材料<select id="source"></select></label>
           <p id="sourceOrigin" hidden></p>
           <details id="revisionPanel" hidden>

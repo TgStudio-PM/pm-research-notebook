@@ -53,10 +53,13 @@ function options(node, rows, key, current, emptyLabel) {
   );
   node.value = current || '';
 }
-function search() {
-  const hits = Notebook.search(book.sources, el('query').value);
+const matchesPerPage = 60;
+let matches = [], matchPage = 0;
+function showMatches() {
+  const first = matchPage * matchesPerPage;
+  const last = Math.min(first + matchesPerPage, matches.length);
   el('hits').replaceChildren(
-    ...hits.slice(0, 60).map((h) => {
+    ...matches.slice(first, last).map((h) => {
       const button = document.createElement('button');
       button.textContent =
         book.sources.find((s) => s.id === h.id).name + ' · L' + h.line + ' · ' + h.text;
@@ -64,8 +67,19 @@ function search() {
       return button;
     })
   );
-  if (el('query').value.trim())
-    el('hits').append('匹配 ' + hits.length + ' 行，显示前 ' + Math.min(60, hits.length) + ' 行。');
+  el('hits').scrollTop = 0;
+  el('hitNavigation').hidden = !el('query').value.trim();
+  el('prevHits').hidden = el('nextHits').hidden = matches.length <= matchesPerPage;
+  el('prevHits').disabled = first === 0;
+  el('nextHits').disabled = last === matches.length;
+  el('hitRange').textContent = matches.length
+    ? '显示 ' + (first + 1) + '–' + last + ' 行，共匹配 ' + matches.length + ' 行。'
+    : '无匹配行。';
+}
+function search() {
+  matches = Notebook.search(book.sources, el('query').value);
+  matchPage = Math.min(matchPage, Math.max(0, Math.ceil(matches.length / matchesPerPage) - 1));
+  showMatches();
 }
 function reveal(sourceId, start, end) {
   activeSource = sourceId;
@@ -466,7 +480,9 @@ el('finding').onchange = () => {
   activeFinding = el('finding').value;
   renderFinding();
 };
-el('query').oninput = search;
+el('query').oninput = () => { matchPage = 0; search(); };
+el('prevHits').onclick = () => { matchPage--; showMatches(); };
+el('nextHits').onclick = () => { matchPage++; showMatches(); };
 el('cite').onclick = () => {
   const reader = el('reader'),
     start = reader.selectionStart,

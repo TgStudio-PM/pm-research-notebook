@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "question": "样书借阅 · 续借记录如何保留",
+  "proposals": [
+    {
+      "claim": "柜台走查已观察到跨馆归还使用独立转交流水。",
+      "followUp": "跨馆归还和跨馆续借是两个动作，请分别核对流水规则。",
+      "citations": [
+        {
+          "sourceId": "s2",
+          "line": 1,
+          "quote": "遇到跨馆归还时，柜台会建立一条独立的转交流水。",
+          "role": "supports"
+        },
+        {
+          "sourceId": "s2",
+          "line": 2,
+          "quote": "目前还要确认跨馆续借是否适用同一规则。",
+          "role": "context"
+        }
+      ]
+    }
+  ]
+}

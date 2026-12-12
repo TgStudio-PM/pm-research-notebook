@@ -15,4 +15,10 @@
 <div id="citations"></div>
 <form id="review"><label>判断表述<input id="editClaim" required></label><label>确认或追问记录<textarea id="decision" rows="3" placeholder="写明确认依据、反例处置，或需要追问的问题"></textarea></label>
 <label>判断状态<select id="disposition"><option value="open">待确认</option><option value="confirmed">已确认</option></select></label><button>保存判断</button></form>
-</section></div></main><script src="notebook.js"></script><script src="example.js"></script><script src="app.js"></script></html>
+</section></div>
+<details id="assistantPanel"><summary>交给 Coding Agent 起草判断</summary>
+<p>勾选可以交给 Agent 的材料，下载任务文件。将文件交给你已有的 Coding Agent，再导入它返回的 JSON。任务包含所选材料的完整原文。</p>
+<fieldset><legend>本次任务材料</legend><div id="taskSources"></div></fieldset>
+<div class="actions"><button id="taskDownload">下载调研任务</button><button id="pickProposals">导入候选判断</button><input id="proposalFile" type="file" accept=".json" hidden></div>
+<div id="proposalPreview"></div><button id="acceptProposals" hidden>纳入勾选项，标为待确认</button></details>
+</main><script src="notebook.js"></script><script src="proposals.js"></script><script src="example.js"></script><script src="app.js"></script></html>

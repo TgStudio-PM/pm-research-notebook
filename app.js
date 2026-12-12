@@ -3,6 +3,7 @@ const el = id => document.getElementById(id);
 const storageKey = 'pm-research-notebook.v1';
 let book = Notebook.empty(), activeSource = '', activeFinding = '', pending = false, storageBlocked = false;
 let storageBaseline = null;
+let proposals = [];
 const msg = text => { el('status').textContent = text; };
 const source = () => book.sources.find(s => s.id === activeSource);
 const finding = () => book.findings.find(f => f.id === activeFinding);
@@ -75,7 +76,61 @@ function render() {
   el('cite').disabled = !source() || !finding();
   renderFinding();
   search();
+  renderTaskSources();
+  clearProposals();
 }
+function renderTaskSources() {
+  const previous = new Set(Array.from(el('taskSources').querySelectorAll('input:checked'), node => node.value));
+  el('taskSources').replaceChildren(...book.sources.map(s => {
+    const label = document.createElement('label'), box = document.createElement('input');
+    box.type = 'checkbox'; box.value = s.id; box.checked = previous.has(s.id);
+    label.append(box, s.name); return label;
+  }));
+  if (!book.sources.length) el('taskSources').textContent = '添加材料后可选择本次调研范围。';
+}
+function clearProposals() {
+  proposals = [];
+  el('proposalPreview').replaceChildren();
+  el('acceptProposals').hidden = true;
+}
+el('taskDownload').onclick = () => {
+  if (!savedForAction()) return;
+  try {
+    const ids = Array.from(el('taskSources').querySelectorAll('input:checked'), node => node.value);
+    download('research-task.md','text/markdown;charset=utf-8',ResearchProposals.task(book,ids));
+    msg('已生成本轮调研任务，包含 ' + ids.length + ' 份材料。');
+  } catch(error) {msg(error.message);}
+};
+el('pickProposals').onclick = () => el('proposalFile').click();
+el('proposalFile').onchange = async () => {
+  const file = el('proposalFile').files[0];
+  if (!file) return;
+  clearProposals();
+  try {
+    proposals = ResearchProposals.preview(book, JSON.parse(await file.text()));
+    el('proposalPreview').replaceChildren(...proposals.map((p,index) => {
+      const article = document.createElement('article'), label = document.createElement('label'), box = document.createElement('input');
+      box.type = 'checkbox'; box.value = String(index);
+      label.append(box,p.claim); article.append(label);
+      for (const c of p.citations) {
+        const s = book.sources.find(s => s.id === c.source), q = document.createElement('p');
+        q.textContent = Notebook.labels[c.role] + ' · ' + s.name + ' · L' + Notebook.lines(s,c.start,c.end)[0] + '　' + c.quote;
+        article.append(q);
+      }
+      if (p.decision) article.append('待追问　' + p.decision);
+      return article;
+    }));
+    el('acceptProposals').hidden = !proposals.length;
+    msg('通过原文校验的新增候选共 ' + proposals.length + ' 条。勾选后可纳入评审。');
+  } catch (error) { msg('候选未导入。' + error.message); }
+  finally { el('proposalFile').value = ''; }
+};
+el('acceptProposals').onclick = () => {
+  const chosen = Array.from(el('proposalPreview').querySelectorAll('input:checked'), box => proposals[Number(box.value)]);
+  if (!chosen.length) {msg('请勾选要加入笔记的候选。');return;}
+  const findings = chosen.map(f => ({...f,id:id()}));
+  update(draft => draft.findings.push(...findings),'已加入 ' + findings.length + ' 条待确认判断。',() => {activeFinding = findings[0].id;});
+};
 function persist(note) {
   pending = true;
   try {

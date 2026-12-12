@@ -1,7 +1,7 @@
 'use strict';
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { repoPath } = require('./notebook');
+const { repoPath, validate, reviewRevision } = require('./notebook');
 const execute = promisify(execFile);
 async function readSources(repo, ref, paths) {
   if (!ref || ref.startsWith('-') || /[\u0000-\u001f]/.test(ref)) throw Error('提交或标签无效');
@@ -43,4 +43,43 @@ async function readSources(repo, ref, paths) {
   }
   return sources;
 }
-module.exports = { readSources };
+async function reviseSources(book, repo, ref, ids) {
+  validate(book);
+  if (!ids.length || new Set(ids).size !== ids.length) throw Error('请提供不重复的原材料编号');
+  const originals = ids.map(id => {
+    const source = book.sources.find(s => s.id === id);
+    if (!source?.origin) throw Error(id + ' 不是带提交来源的材料');
+    return source;
+  });
+  const paths = originals.map(s => s.origin.path);
+  if (new Set(paths).size !== paths.length) throw Error('同一路径请选择一个原版本');
+  // Resolve a moving branch once so all new snapshots refer to one commit.
+  const targets = await readSources(repo, ref, paths);
+  const updated = structuredClone(book);
+  const taken = new Set(book.sources.map(s => s.id));
+  let serial = 1;
+  const changes = [];
+  for (const [i, source] of originals.entries()) {
+    const next = targets[i], path = source.origin.path;
+    const [old] = await readSources(repo, source.origin.commit, [path]);
+    if (old.text !== source.text) throw Error(path + ' 的笔记原文与记录的提交不一致');
+    if (next.text === source.text) {
+      changes.push({from: source.id, path, state: '正文相同'});
+      continue;
+    }
+    const existing = updated.sources.find(s => s.revisionOf === source.id &&
+      s.origin?.path === path && s.origin.commit === next.origin.commit);
+    if (existing && existing.text !== next.text) throw Error(path + ' 的已有修订与提交原文不一致');
+    let revised = existing;
+    if (!revised) {
+      while (taken.has('S' + serial)) serial++;
+      revised = { ...next, id: 'S' + serial++, revisionOf: source.id };
+      taken.add(revised.id);
+      updated.sources.push(revised);
+    }
+    changes.push({from: source.id, to: revised.id, path, state: existing ? '已有修订' : '新增修订',
+      affected: reviewRevision(updated, source.id, revised.id).length});
+  }
+  return {book: validate(updated), commit: targets[0].origin.commit, changes};
+}
+module.exports = { readSources, reviseSources };

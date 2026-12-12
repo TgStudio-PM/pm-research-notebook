@@ -68,6 +68,14 @@ node cli.js preview workflow.json examples/workflow-candidates.json --task workf
 node cli.js add workflow.json examples/workflow-candidates.json reviewed-workflow.json --task workflow-task.md
 ```
 
+文档继续修改时，可在原笔记上增加 Git 修订快照。例如将下行的 `main` 换成要对照的提交或标签，`S1` 换成原材料编号。
+
+```sh
+node cli.js revise-git reviewed-workflow.json next-review.json ../PM-product-workflow main S1
+```
+
+命令从 Git 核对旧提交的原文，再读取目标提交中的同一路径。正文变化时增加修订，列出仍引用旧版的判断数。原有引文和决定保留，打开新笔记后可选择新材料逐条复核。重复导入同一修订会复用已有快照。文件更名或删除时，命令显示缺失路径并保留原笔记。
+
 可在 [PM-product-workflow](https://github.com/TgStudio-PM/PM-product-workflow) 的「明确需求、查影响」阶段使用。项目采用 [MIT 许可证](LICENSE)。
 
 维护者可复跑离线浏览器检查。执行 `npm ci --prefix checks`，再运行 `node checks/node_modules/playwright-core/cli.js install chromium firefox`。分别用 `node checks/offline.cjs chromium` 和 `node checks/offline.cjs firefox` 从本地文件入口复验。日常使用工作台只需解压并打开 index.html。

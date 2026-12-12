@@ -97,7 +97,12 @@ async function run(engine) {
     await page.locator('#originalTask').setInputFiles(original);
     const other = {
       schema: 1, title: '另一份调研', findings: [],
-      sources: [{id: await chosen.inputValue(), name: '另一组材料', text: '仅供本课题选择'}],
+      sources: [
+        {id: await chosen.inputValue(), name: '评审.md', text: '仅供本课题选择',
+          origin:{kind:'git', path:'评审.md', commit:'a'.repeat(40)}},
+        {id: 'revised', revisionOf: await chosen.inputValue(), name:'评审.md', text:'改版后的不同内容',
+          origin:{kind:'git', path:'评审.md', commit:'b'.repeat(40)}},
+      ],
     };
     await page.locator('#upload').setInputFiles({ name: 'another.json', mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(other)) });
@@ -105,7 +110,9 @@ async function run(engine) {
     assert.equal(await page.locator('#taskSources input:checked').count(), 0);
     assert.equal(await page.locator('#originalTask').evaluate(el => el.files.length), 0);
     assert.ok(await page.locator('#clearTask').isHidden());
-    await page.locator('#taskSources input').check();
+    assert.deepEqual(await page.locator('#source option').allTextContents(),
+      ['评审.md @ aaaaaaaaaa', '评审.md @ bbbbbbbbbb']);
+    await page.getByLabel('评审.md @ aaaaaaaaaa', {exact:true}).check();
     const freshTask = await download(page, '#taskDownload');
     assert.match(freshTask, /仅供本课题选择/);
     assert.ok(!freshTask.includes('跨页样本'));

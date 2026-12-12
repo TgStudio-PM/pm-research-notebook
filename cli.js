@@ -8,11 +8,11 @@ const Proposals = require('./proposals');
 const help = `需求调研笔记 · 本地命令行
   node cli.js init <调研题目> <新笔记.json> <材料.txt或.md> [...]
   node cli.js init-git <调研题目> <新笔记.json> <本地仓库> <提交或标签> <仓库内文档路径> [...]
-  node cli.js list <笔记.json>
+  node cli.js list <笔记.json> [--findings]
   node cli.js prepare <笔记.json> <调研任务.md> <材料编号> [...]
   node cli.js preview <笔记.json> <候选.json> [--task 调研任务.md]
   node cli.js add <笔记.json> <候选.json> <新笔记.json> [--task 调研任务.md]
-  node cli.js brief <笔记.json> <评审稿.md>
+  node cli.js brief <笔记.json> <评审稿.md> [--findings 判断编号 ...]
   node cli.js rules <笔记.json> <业务规则.md>
 
 输出文件默认须为新路径。显式添加 --replace 可替换输出。
@@ -110,17 +110,22 @@ async function main(argv) {
   if (!['list', 'prepare', 'preview', 'add', 'brief', 'rules'].includes(command))
     throw Error('未知命令 ' + command);
   const limits = {
-    list: [1, 1],
+    list: [1, 2],
     prepare: [3, Infinity],
     preview: [2, 2],
     add: [3, 3],
-    brief: [2, 2],
+    brief: [2, Infinity],
     rules: [2, 2],
   };
   count(args, ...limits[command]);
   const book = Notebook.validate(await json(args[0]));
   if (command === 'list') {
     console.log(book.title + ' · ' + book.findings.length + ' 条判断');
+    if (args.length === 2) {
+      if (args[1] !== '--findings') throw Error('查看判断编号请使用 --findings');
+      for (const f of book.findings) console.log(f.id + '\t' + f.claim);
+      return;
+    }
     for (const s of book.sources)
       console.log(
         s.id +
@@ -142,7 +147,9 @@ async function main(argv) {
     return;
   }
   if (command === 'brief' || command === 'rules') {
-    const text = command === 'brief' ? Notebook.brief(book) : Notebook.rulesMarkdown(book);
+    if (args.length > 2 && args[2] !== '--findings') throw Error('选择判断请使用 --findings 和判断编号');
+    const findingIds = args.length > 2 ? args.slice(3) : undefined;
+    const text = command === 'brief' ? Notebook.brief(book, findingIds) : Notebook.rulesMarkdown(book);
     await write(args[1], text, replace);
     console.log('已写入 ' + args[1]);
     return;

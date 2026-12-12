@@ -196,8 +196,18 @@
     }
     return hits;
   }
-  function brief(book) {
+  function brief(book, findingIds) {
     validate(book);
+    let findings = book.findings;
+    let scope = '材料 ' + book.sources.length + ' 份，判断 ' + findings.length + ' 条。';
+    if (findingIds !== undefined) {
+      if (!Array.isArray(findingIds) || !findingIds.length) throw Error('请至少选择一条判断');
+      const ids = new Set(findingIds);
+      findings = findings.filter(f => ids.has(f.id));
+      if (findings.length !== findingIds.length) throw Error('判断编号不存在或重复');
+      const cited = new Set(findings.flatMap(f => f.citations.map(c => c.source)));
+      scope = '选定判断 ' + findings.length + ' 条，引用材料 ' + cited.size + ' 份。';
+    }
     const escape = (s) =>
       s
         .replace(/&/g, '&amp;')
@@ -208,15 +218,16 @@
     const out = [
       '# ' + single(book.title),
       '',
-      '材料 ' + book.sources.length + ' 份，判断 ' + book.findings.length + ' 条。',
+      scope,
       '',
     ];
     const sources = new Map(book.sources.map((s) => [s.id, s]));
-    for (const f of book.findings) {
+    for (const f of findings) {
       out.push(
         '## ' + (f.status === 'confirmed' ? '已确认' : '待确认') + ' · ' + single(f.claim),
         ''
       );
+      if (f.ruleId) out.push('规则编号　' + single(f.ruleId), '');
       if (f.decision) out.push('确认或追问记录　' + single(f.decision), '');
       if (!f.citations.length) out.push('待补充原文依据。', '');
       for (const c of f.citations) {

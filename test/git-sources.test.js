@@ -5,7 +5,7 @@ const fs = require('node:fs/promises'),
   os = require('node:os'),
   path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { readSources } = require('../git-sources');
+const { readSources, reviseSources } = require('../git-sources');
 const Notebook = require('../notebook'),
   Proposals = require('../proposals');
 test('读取提交快照而非工作树，原文、提交、路径可随候选和评审稿传递', async (t) => {
@@ -59,4 +59,29 @@ test('读取提交快照而非工作树，原文、提交、路径可随候选�
   await assert.rejects(readSources(temp, 'HEAD', ['../old.md']), /相对路径/);
   await assert.rejects(readSources(temp, 'HEAD', ['absent.md']), /找不到普通文件/);
   assert.equal(await fs.readFile(path.join(temp, file), 'utf8'), '这是尚未提交的修改');
+  const saved = structuredClone(book);
+  const same = await reviseSources(book, temp, 'HEAD', ['S1']);
+  assert.equal(same.changes[0].state, '正文相同');
+  assert.deepEqual(same.book, saved);
+  await fs.writeFile(path.join(temp, file), '下一轮走查。\n签收前核对接收版本。');
+  git('add', '--', file);
+  git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','revise');
+  await fs.writeFile(path.join(temp, file), '尚未提交的下一版');
+  const newer = await reviseSources(book, temp, 'HEAD', ['S1']);
+  assert.deepEqual(book, saved);
+  assert.deepEqual(newer.book.findings, saved.findings);
+  assert.equal(newer.changes[0].affected, 1);
+  const revised = newer.book.sources[1];
+  assert.equal(revised.revisionOf, 'S1');
+  assert.equal(revised.origin.commit, git('rev-parse','HEAD').trim());
+  assert.equal(revised.text, '下一轮走查。\n签收前核对接收版本。');
+  assert.ok(Notebook.reviewRevision(newer.book, 'S1', revised.id)[0].ready);
+  const again = await reviseSources(newer.book, temp, 'HEAD', ['S1']);
+  assert.deepEqual(again.book, newer.book);
+  assert.equal(again.changes[0].state, '已有修订');
+  const tampered = structuredClone(book);
+  tampered.sources[0].text += '改写';
+  await assert.rejects(reviseSources(tampered,temp,'HEAD',['S1']), /与记录的提交不一致/);
+  await assert.rejects(reviseSources(book,temp,'HEAD',['S1','S1']), /不重复/);
+
 });

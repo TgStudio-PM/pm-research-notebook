@@ -8,6 +8,7 @@ const Proposals = require('./proposals');
 const help = `需求调研笔记 · 本地命令行
   node cli.js init <调研题目> <新笔记.json> <材料.txt或.md> [...]
   node cli.js init-git <调研题目> <新笔记.json> <本地仓库> <提交或标签> <仓库内文档路径> [...]
+  node cli.js revise-git <原笔记.json> <新笔记.json> <本地仓库> <提交或标签> <原材料编号> [...]
   node cli.js list <笔记.json> [--findings]
   node cli.js prepare <笔记.json> <调研任务.md> <材料编号> [...]
   node cli.js preview <笔记.json> <候选.json> [--task 调研任务.md]
@@ -105,6 +106,18 @@ async function main(argv) {
     book.sources = await require('./git-sources').readSources(repo, ref, paths);
     await write(dest, stringify(Notebook.validate(book)), replace);
     console.log('已从提交 ' + book.sources[0].origin.commit + ' 创建 ' + dest);
+    return;
+  }
+  if (command === 'revise-git') {
+    count(args, 5, Infinity);
+    const [input, dest, repo, ref, ...ids] = args;
+    const result = await require('./git-sources').reviseSources(await json(input), repo, ref, ids);
+    await write(dest, stringify(result.book), replace);
+    console.log('已核对提交 ' + result.commit + '，输出 ' + dest);
+    for (const item of result.changes) {
+      const detail = item.to ? ' → ' + item.to + '，影响 ' + item.affected + ' 条判断' : '';
+      console.log(item.path + ' · ' + item.state + ' · ' + item.from + detail);
+    }
     return;
   }
   if (!['list', 'prepare', 'preview', 'add', 'brief', 'rules'].includes(command))

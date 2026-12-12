@@ -45,10 +45,13 @@ function savedForAction() {
   msg('有表单尚未保存，请先保存或清空正在编辑的内容。');
   return false;
 }
-function options(node, rows, key, current, emptyLabel) {
+function sourceLabel(s) {
+  return s.origin ? s.name + ' @ ' + s.origin.commit.slice(0, 10) : s.name;
+}
+function options(node, rows, label, current, emptyLabel) {
   node.replaceChildren(
     ...(rows.length
-      ? rows.map((row) => new Option(row[key], row.id))
+      ? rows.map((row) => new Option(label(row), row.id))
       : [new Option(emptyLabel, '')])
   );
   node.value = current || '';
@@ -62,7 +65,7 @@ function showMatches() {
     ...matches.slice(first, last).map((h) => {
       const button = document.createElement('button');
       button.textContent =
-        book.sources.find((s) => s.id === h.id).name + ' · L' + h.line + ' · ' + h.text;
+        sourceLabel(book.sources.find((s) => s.id === h.id)) + ' · L' + h.line + ' · ' + h.text;
       button.onclick = () => reveal(h.id, h.start, h.end);
       return button;
     })
@@ -113,7 +116,7 @@ function renderHistory(f) {
           link.textContent =
             Notebook.labels[c.role] +
             ' · ' +
-            s.name +
+            sourceLabel(s) +
             ' · L' +
             Notebook.lines(s, c.start, c.end)[0];
           link.onclick = () => reveal(c.source, c.start, c.end);
@@ -132,7 +135,7 @@ function renderRevision() {
   const previous = book.sources.find((s) => s.id === next.revisionOf);
   const impact = Notebook.reviewRevision(book, previous.id, next.id);
   el('revisionTitle').textContent =
-    '相对「' + previous.name + '」的修订 · ' + impact.length + ' 条判断引用旧版';
+    '相对「' + sourceLabel(previous) + '」的修订 · ' + impact.length + ' 条判断引用旧版';
   el('revisionImpact').replaceChildren(
     ...impact.map((row) => {
       const card = document.createElement('article'),
@@ -192,7 +195,7 @@ function renderFinding() {
       const locate = document.createElement('button'),
         remove = document.createElement('button');
       const [a, b] = Notebook.lines(s, c.start, c.end);
-      item.append(Notebook.labels[c.role] + ' · ' + s.name + ' · L' + a + '–' + b);
+      item.append(Notebook.labels[c.role] + ' · ' + sourceLabel(s) + ' · L' + a + '–' + b);
       q.textContent = c.quote;
       locate.textContent = '定位原文';
       locate.onclick = () => reveal(c.source, c.start, c.end);
@@ -212,13 +215,13 @@ function render() {
   if (!source()) activeSource = book.sources[0]?.id || '';
   if (!finding()) activeFinding = book.findings[0]?.id || '';
   el('title').value = book.title;
-  options(el('source'), book.sources, 'name', activeSource, '请先添加材料');
-  options(el('finding'), book.findings, 'claim', activeFinding, '请先建立判断');
+  options(el('source'), book.sources, sourceLabel, activeSource, '请先添加材料');
+  options(el('finding'), book.findings, f => f.claim, activeFinding, '请先建立判断');
   el('reader').value = source()?.text || '';
   const oldRevision = el('revisionOf').value;
   el('revisionOf').replaceChildren(
     new Option('独立材料', ''),
-    ...book.sources.map((s) => new Option(s.name, s.id))
+    ...book.sources.map((s) => new Option(sourceLabel(s), s.id))
   );
   el('revisionOf').value = book.sources.some((s) => s.id === oldRevision) ? oldRevision : '';
   renderRevision();
@@ -239,7 +242,7 @@ function renderTaskSources() {
       box.type = 'checkbox';
       box.value = s.id;
       box.checked = previous.has(s.id);
-      label.append(box, s.name);
+      label.append(box, sourceLabel(s));
       return label;
     })
   );
@@ -303,7 +306,7 @@ el('proposalFile').onchange = async () => {
           q.textContent =
             Notebook.labels[c.role] +
             ' · ' +
-            s.name +
+            sourceLabel(s) +
             ' · L' +
             Notebook.lines(s, c.start, c.end)[0] +
             '　' +

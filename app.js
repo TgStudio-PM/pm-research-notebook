@@ -12,6 +12,14 @@ let previewRequest = 0;
 const msg = (text) => {
   el('status').textContent = text;
 };
+async function readTextFile(file) {
+  const bytes = await file.arrayBuffer();
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw Error(file.name + ' 无法按 UTF-8 读取，请核对原文件编码。');
+  }
+}
 const source = () => book.sources.find((s) => s.id === activeSource);
 const finding = () => book.findings.find((f) => f.id === activeFinding);
 const id = () => crypto.randomUUID();
@@ -261,8 +269,8 @@ el('proposalFile').onchange = async () => {
   const request = previewRequest;
   try {
     const original = el('originalTask').files[0];
-    const expected = original ? ResearchProposals.readScope(await original.text()) : undefined;
-    const response = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+    const expected = original ? ResearchProposals.readScope(await readTextFile(original)) : undefined;
+    const response = JSON.parse(await readTextFile(file));
     const candidates = await ResearchProposals.preview(book, response, expected);
     if (request !== previewRequest) return;
     proposals = candidates;
@@ -387,14 +395,14 @@ el('textFile').onchange = async () => {
   const file = el('textFile').files[0];
   if (!file) return;
   try {
-    const text = await file.text();
+    const text = await readTextFile(file);
     if (el('textFile').files[0] !== file) return;
     if (el('body').value.trim() && !confirm('用文件内容替换正在编辑的材料正文？')) return;
     el('body').value = text;
     if (!el('name').value.trim()) el('name').value = file.name;
     msg('文本已读取，核对后点击保存材料。');
-  } catch {
-    msg('读取失败，可直接粘贴原文。');
+  } catch (error) {
+    if (el('textFile').files[0] === file) msg('材料未读取。' + error.message);
   }
 };
 form('addSource', () => {
@@ -526,7 +534,7 @@ el('restore').onclick = () => el('upload').click();
 el('upload').onchange = async () => {
   try {
     const file = el('upload').files[0];
-    if (file) replace(JSON.parse(await file.text()), '笔记已导入。');
+    if (file) replace(JSON.parse(await readTextFile(file)), '笔记已导入。');
   } catch (error) {
     msg('导入失败，当前笔记已保留。' + error.message);
   } finally {

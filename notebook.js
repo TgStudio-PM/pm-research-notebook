@@ -22,14 +22,38 @@
       if (sources.has(s.id)) throw Error('材料编号重复');
       sources.set(s.id,s);
     }
+    const checkedSources=new Set();
+    for (const s of sources.values()) {
+      const chain=new Set();let cursor=s;
+      while(cursor && !checkedSources.has(cursor.id)) {
+        if(chain.has(cursor.id))throw Error('材料修订关系成环');
+        chain.add(cursor.id);
+        if(cursor.revisionOf!==undefined && !sources.has(cursor.revisionOf))throw Error('修订材料找不到上一版');
+        cursor=sources.get(cursor.revisionOf);
+      }
+      for(const id of chain)checkedSources.add(id);
+    }
     for (const f of arrayOfObjects(book.findings,'判断列表')) {
-      required(f.id,'判断编号'); required(f.claim,'判断');
+      required(f.id,'判断编号');
       if (ids.has(f.id)) throw Error('判断编号重复');
       ids.add(f.id);
-      if (f.ruleId !== undefined && (typeof f.ruleId!=='string' || (f.ruleId && !/^[A-Za-z0-9][\w.-]*$/.test(f.ruleId))))
-        throw Error('规则编号应以字母或数字开头，可包含点、短横线及下划线');
       if (f.ruleId && ruleIds.has(f.ruleId)) throw Error('规则编号重复');
       if (f.ruleId) ruleIds.add(f.ruleId);
+      validateFinding(f,sources);
+      if(f.history!==undefined) {
+        for (const saved of arrayOfObjects(f.history,'历史判断列表')) {
+          required(saved.reason,'历史变化说明');
+          if(typeof saved.at!=='string' || !Number.isFinite(Date.parse(saved.at)))throw Error('历史判断时间无效');
+          validateFinding(saved,sources);
+        }
+      }
+    }
+    return book;
+  }
+  function validateFinding(f,sources) {
+      required(f.claim,'判断');
+      if (f.ruleId !== undefined && (typeof f.ruleId!=='string' || (f.ruleId && !/^[A-Za-z0-9][\w.-]*$/.test(f.ruleId))))
+        throw Error('规则编号应以字母或数字开头，可包含点、短横线及下划线');
       if (!['open','confirmed'].includes(f.status)) throw Error('未知判断状态');
       if (typeof f.decision !== 'string') throw Error('确认说明格式有误');
       for (const c of arrayOfObjects(f.citations,'引文列表')) {
@@ -43,8 +67,35 @@
       }
       if (f.status === 'confirmed' && (!f.citations.some(c => c.role === 'supports') || !f.decision.trim()))
         throw Error('确认判断需要支持引文和确认说明');
-    }
-    return book;
+  }
+  function snapshot(f) {
+    return {claim:f.claim,ruleId:f.ruleId || '',status:f.status,decision:f.decision,citations:f.citations.map(c=>({...c}))};
+  }
+  function keepHistory(previous,next,reason,at=new Date().toISOString()) {
+    const old=snapshot(previous);
+    if(JSON.stringify(old)===JSON.stringify(snapshot(next)))return;
+    next.history=[...(previous.history || []),{at,reason,...old}];
+  }
+  function reviewRevision(book,fromId,toId) {
+    const source=book.sources.find(s=>s.id===fromId),next=book.sources.find(s=>s.id===toId);
+    if(!source || !next || next.revisionOf!==fromId)throw Error('请选择直接修订自原材料的新版本');
+    return book.findings.flatMap(f=>{
+      const refs=f.citations.flatMap((c,index)=>{
+        if(c.source!==fromId)return [];
+        const start=next.text.indexOf(c.quote);
+        const unique=start>=0 && next.text.indexOf(c.quote,start+1)<0;
+        return [{index,quote:c.quote,role:c.role,oldStart:c.start,oldEnd:c.end,
+          state:start<0?'原文已变化':unique?'唯一匹配':'原文重复',start:unique?start:null,end:unique?start+c.quote.length:null}];
+      });
+      return refs.length?[{id:f.id,claim:f.claim,status:f.status,refs,ready:refs.every(r=>r.state==='唯一匹配')}]:[];
+    });
+  }
+  function moveReferences(book,findingId,fromId,toId) {
+    const candidate=reviewRevision(book,fromId,toId).find(r=>r.id===findingId);
+    if(!candidate?.ready)throw Error('仍有引文需要人工重选，无法整条换版');
+    const f=book.findings.find(f=>f.id===findingId);
+    for(const ref of candidate.refs)Object.assign(f.citations[ref.index],{source:toId,start:ref.start,end:ref.end});
+    f.status='open';f.decision='';
   }
   function lines(source, start, end) {
     const line = offset => source.text.slice(0,offset).split('\n').length;
@@ -99,7 +150,7 @@
     }
     return out.join('\n')+'\n';
   }
-  const api = {empty,validate,labels,lines,search,brief,rulesMarkdown};
+  const api = {empty,validate,labels,lines,search,brief,rulesMarkdown,keepHistory,reviewRevision,moveReferences};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else globalThis.Notebook = api;
 })();

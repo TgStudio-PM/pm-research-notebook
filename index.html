@@ -5,9 +5,10 @@
 <main><form id="rename"><label>调研题目 <input id="title" required></label><button>更新题目</button></form>
 <p id="status" role="status" aria-live="polite"></p>
 <div class="layout"><section><h1>材料与原文</h1>
-<details id="sourceDetails"><summary>添加一份材料</summary><form id="addSource"><label>读取本地文本（可选）<input id="textFile" type="file" accept=".txt,.md,.markdown,text/plain,text/markdown"></label><label>材料名称或版本<input id="name" required placeholder="例如 借阅员访谈 · 第一次"></label><label>正文<textarea id="body" required rows="5"></textarea></label><button>保存材料</button></form></details>
+<details id="sourceDetails"><summary>添加一份材料</summary><form id="addSource"><label>读取本地文本（可选）<input id="textFile" type="file" accept=".txt,.md,.markdown,text/plain,text/markdown"></label><label>材料名称或版本<input id="name" required placeholder="例如 借阅员访谈 · 第一次"></label><label>修订自（可选）<select id="revisionOf"></select></label><label>正文<textarea id="body" required rows="5"></textarea></label><button>保存材料</button></form></details>
 <label>跨材料查找<input type="search" id="query" placeholder="输入原文关键词"></label><div id="hits"></div>
 <label>当前材料<select id="source"></select></label>
+<details id="revisionPanel" hidden><summary id="revisionTitle">修订影响</summary><div id="revisionImpact"></div></details>
 <label>选中要引用的原文<textarea id="reader" readonly rows="9"></textarea></label>
 <div class="actions"><label>引文关系<select id="role"><option value="supports">支持</option><option value="challenges">反例</option><option value="context">背景</option></select></label><button id="cite">将选文加入当前判断</button></div></section>
 <section><h2>评审判断</h2><form id="addFinding"><label>新增待核对判断<input id="claim" required placeholder="例如 续借应保留原借阅记录"></label><button>建立判断</button></form>
@@ -15,7 +16,7 @@
 <div id="citations"></div>
 <form id="review"><label>判断表述<input id="editClaim" required></label><label>规则编号（同步业务规则时填写）<input id="ruleId" placeholder="例如 BR-001"></label><label>确认或追问记录<textarea id="decision" rows="3" placeholder="写明确认依据、反例处置，或需要追问的问题"></textarea></label>
 <label>判断状态<select id="disposition"><option value="open">待确认</option><option value="confirmed">已确认</option></select></label><button>保存判断</button></form>
-<button id="exportRules">导出已确认规则表</button></section></div>
+<button id="exportRules">导出已确认规则表</button><details id="historyPanel" hidden><summary>查看判断的历史版本</summary><div id="history"></div></details></section></div>
 <details id="assistantPanel"><summary>交给 Coding Agent 起草判断</summary>
 <p>勾选可以交给 Agent 的材料，下载任务文件。将文件交给你已有的 Coding Agent，再导入它返回的 JSON。任务包含所选材料的完整原文。</p>
 <fieldset><legend>本次任务材料</legend><div id="taskSources"></div></fieldset>

@@ -40,9 +40,55 @@ function reveal(sourceId,start,end) {
   el('reader').value = source().text;
   el('reader').focus();
   el('reader').setSelectionRange(start,end);
+  renderRevision();
+}
+function renderHistory(f) {
+  const history=f?.history || [];
+  el('historyPanel').hidden=!history.length;
+  el('history').replaceChildren(...history.slice().reverse().map(h=>{
+    const card=document.createElement('article'), title=document.createElement('b'), note=document.createElement('p');
+    title.textContent=h.claim+' · '+(h.status==='confirmed'?'已确认':'待确认');
+    note.textContent=new Date(h.at).toLocaleString()+' · '+h.reason+(h.decision?'　'+h.decision:'');
+    card.append(title,note);
+    for(const c of h.citations){
+      const s=book.sources.find(s=>s.id===c.source),link=document.createElement('button');
+      link.textContent=Notebook.labels[c.role]+' · '+s.name+' · L'+Notebook.lines(s,c.start,c.end)[0];
+      link.onclick=()=>reveal(c.source,c.start,c.end);card.append(link,' ');
+    }
+    return card;
+  }));
+}
+function renderRevision() {
+  const next=source();
+  el('revisionPanel').hidden=!next?.revisionOf;
+  if(!next?.revisionOf)return;
+  const previous=book.sources.find(s=>s.id===next.revisionOf);
+  const impact=Notebook.reviewRevision(book,previous.id,next.id);
+  el('revisionTitle').textContent='相对「'+previous.name+'」的修订 · '+impact.length+' 条判断引用旧版';
+  el('revisionImpact').replaceChildren(...impact.map(row=>{
+    const card=document.createElement('article'),title=document.createElement('b'),open=document.createElement('button');
+    title.textContent=row.claim;card.append(title);
+    for(const r of row.refs){
+      const p=document.createElement('p');
+      p.textContent=r.state+' · '+Notebook.labels[r.role]+' · '+r.quote;card.append(p);
+    }
+    open.textContent='打开此判断';
+    open.onclick=()=>{
+      if(dirtyReview()){msg('请先保存正在编辑的判断。');return;}
+      activeFinding=row.id;el('finding').value=row.id;renderFinding();el('editClaim').focus();
+    };card.append(open,' ');
+    if(row.ready) {
+      const move=document.createElement('button');move.textContent='换用新版引文，重新确认';
+      move.onclick=()=>update(d=>Notebook.moveReferences(d,row.id,previous.id,next.id),
+        '引文已换版，原判断保存在历史中。',()=>{activeFinding=row.id;},true);
+      card.append(move);
+    }
+    return card;
+  }));
 }
 function renderFinding() {
   const f = finding();
+  renderHistory(f);
   el('review').hidden = !f;
   el('editClaim').value = f?.claim || '';
   el('ruleId').value = f?.ruleId || '';
@@ -74,6 +120,10 @@ function render() {
   options(el('source'),book.sources,'name',activeSource,'请先添加材料');
   options(el('finding'),book.findings,'claim',activeFinding,'请先建立判断');
   el('reader').value = source()?.text || '';
+  const oldRevision=el('revisionOf').value;
+  el('revisionOf').replaceChildren(new Option('独立材料',''),...book.sources.map(s=>new Option(s.name,s.id)));
+  el('revisionOf').value=book.sources.some(s=>s.id===oldRevision)?oldRevision:'';
+  renderRevision();
   el('cite').disabled = !source() || !finding();
   renderFinding();
   search();
@@ -147,13 +197,19 @@ function persist(note) {
     msg(note + ' 已暂存在当前浏览器。');
   } catch { msg(note + ' 当前仅在内存中，请保存笔记 JSON。'); }
 }
-function update(change,note,after) {
+function update(change,note,after,keepPrevious=false) {
   try {
     if (dirtyReview() && !savingReview)
       throw Error('当前判断有编辑内容，请先保存判断。');
     const draftTitle = !savingTitle && el('title').value !== book.title ? el('title').value : null;
     const draft = structuredClone(book);
     change(draft);
+    const originals=new Map(book.findings.map(f=>[f.id,f]));
+    for(const next of draft.findings) {
+      const previous=originals.get(next.id);
+      if(previous && (keepPrevious || previous.status==='confirmed' || next.status==='confirmed'))
+        Notebook.keepHistory(previous,next,note);
+    }
     Notebook.validate(draft);
     book = draft;
     after?.();
@@ -186,6 +242,7 @@ el('textFile').onchange = async () => {
 };
 form('addSource',() => {
   const item = {id:id(),name:el('name').value.trim(),text:el('body').value.replace(/\r\n?/g,'\n')};
+  if(el('revisionOf').value)item.revisionOf=el('revisionOf').value;
   update(d => d.sources.push(item),'已保存材料。',() => {
     activeSource = item.id; el('addSource').reset(); el('sourceDetails').open = false;
   });
@@ -202,7 +259,7 @@ form('review',() => {
   },'判断已保存。');
   savingReview = false;
 });
-el('source').onchange = () => { activeSource = el('source').value; el('reader').value = source().text; };
+el('source').onchange = () => { activeSource = el('source').value; el('reader').value = source().text; renderRevision(); };
 el('finding').onchange = () => {
   if (dirtyReview()) {
     el('finding').value = activeFinding;

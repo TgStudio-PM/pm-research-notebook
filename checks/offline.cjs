@@ -60,6 +60,8 @@ async function run(engine) {
     );
     const saved = JSON.parse(await download(page, '#backup'));
     assert.equal(saved.findings.length, 2);
+    const lines = Array.from({length: 121}, (_, i) => '跨页样本 ' + (i + 1));
+    saved.sources.push({id: 'long-record', name: '班次访谈', text: lines.join('\n')});
     await page.reload();
     await page.locator('#upload').setInputFiles({
       name: 'reviewed.json',
@@ -70,6 +72,19 @@ async function run(engine) {
       document.getElementById('status').textContent.includes('已导入')
     );
     assert.equal(await page.locator('#finding option').count(), 2);
+    await page.locator('#query').fill('跨页样本');
+    assert.equal(await page.locator('#hits button').count(), 60);
+    await page.getByRole('button', {name: '下一页匹配'}).click();
+    await page.getByRole('button', {name: '下一页匹配'}).click();
+    assert.ok(await page.getByRole('button', {name: '下一页匹配'}).isDisabled());
+    await page.getByRole('button', {name: '班次访谈 · L121 · 跨页样本 121'}).click();
+    assert.equal(await page.locator('#reader').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), lines.at(-1));
+    await page.getByRole('button', {name: '上一页匹配'}).click();
+    assert.match(await page.locator('#hitRange').innerText(), /61–120/);
+    await page.locator('#query').fill('跨页样本 1');
+    assert.equal(await page.locator('#hits button').first().innerText(), '班次访谈 · L1 · 跨页样本 1');
+    await page.locator('#query').fill('不匹配字符');
+    assert.equal(await page.locator('#hitRange').innerText(), '无匹配行。');
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

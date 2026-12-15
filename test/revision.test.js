@@ -72,3 +72,23 @@ test('修订关系不能回指自身或指向缺失版本', () => {
   b.sources[0].revisionOf = 'unknown';
   assert.throws(() => validate(b), /上一版/);
 });
+
+test('最新修订能发现还留在更早版本的引文，并区分同源的其他修订分支', () => {
+  const b = book('中间版本没有保留原句');
+  b.sources.push(
+    {id: 's3', name: '第三版', text: '新记录\n同馆保留原编号', revisionOf: 's2'},
+    {id: 'other', name: '另一支修订', text: b.sources[0].text, revisionOf: 's1'},
+  );
+  b.findings[0].citations.push({...b.findings[0].citations[0], source: 'other', role: 'context'});
+  b.findings[0].citations.push({...b.findings[0].citations[0], source: 's3', start: 4, end: b.sources[2].text.length});
+  const old = structuredClone(b.findings[0]);
+  const [impact] = reviewRevision(b, 's2', 's3');
+  assert.equal(impact.id, 'f1');
+  assert.deepEqual(impact.refs.map(r => [r.source, r.state, r.start]), [['s1', '唯一匹配', 4]]);
+  moveReferences(b, 'f1', 's2', 's3');
+  keepHistory(old, b.findings[0], '以第三版重审');
+  assert.deepEqual(b.findings[0].citations.map(c => c.source), ['s3', 'other']);
+  assert.equal(b.findings[0].history[0].citations[0].source, 's1');
+  assert.equal(b.findings[0].status, 'open');
+  validate(b);
+});

@@ -128,18 +128,24 @@
     next.history = [...(previous.history || []), { at, reason, ...old }];
   }
   function reviewRevision(book, fromId, toId) {
-    const source = book.sources.find((s) => s.id === fromId),
-      next = book.sources.find((s) => s.id === toId);
-    if (!source || !next || next.revisionOf !== fromId)
+    const sources = new Map(book.sources.map((source) => [source.id, source]));
+    const next = sources.get(toId);
+    if (!sources.has(fromId) || next?.revisionOf !== fromId)
       throw Error('请选择直接修订自原材料的新版本');
+    const earlier = new Set();
+    for (let id = fromId; id; id = sources.get(id)?.revisionOf) {
+      if (earlier.has(id)) throw Error('材料修订关系成环');
+      earlier.add(id);
+    }
     return book.findings.flatMap((f) => {
       const refs = f.citations.flatMap((c, index) => {
-        if (c.source !== fromId) return [];
+        if (!earlier.has(c.source)) return [];
         const start = next.text.indexOf(c.quote);
         const unique = start >= 0 && next.text.indexOf(c.quote, start + 1) < 0;
         return [
           {
             index,
+            source: c.source,
             quote: c.quote,
             role: c.role,
             oldStart: c.start,
@@ -169,6 +175,14 @@
     const f = book.findings.find((f) => f.id === findingId);
     for (const ref of candidate.refs)
       Object.assign(f.citations[ref.index], { source: toId, start: ref.start, end: ref.end });
+    const seen = new Set();
+    f.citations = f.citations.filter((citation) => {
+      if (citation.source !== toId) return true;
+      const key = JSON.stringify([citation.start, citation.end, citation.role]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
     f.status = 'open';
     f.decision = '';
   }

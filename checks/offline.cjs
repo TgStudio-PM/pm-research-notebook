@@ -116,6 +116,35 @@ async function run(engine) {
     const freshTask = await download(page, '#taskDownload');
     assert.match(freshTask, /仅供本课题选择/);
     assert.ok(!freshTask.includes('跨页样本'));
+    const originalSource = other.sources[0];
+    other.sources.push({
+      id: 'third', name: '评审.md', revisionOf: 'revised',
+      text: '第三版重新收录：' + originalSource.text,
+      origin: {kind: 'git', path: '评审.md', commit: 'c'.repeat(40)},
+    });
+    other.findings.push({
+      id: 'F-old', ruleId: 'BR-15', status: 'confirmed', claim: '仍依赖第一版的判断',
+      decision: '调研负责人曾核对第一版', citations: [{
+        source: originalSource.id, start: 0, end: originalSource.text.length,
+        quote: originalSource.text, role: 'supports',
+      }],
+    });
+    await page.locator('#upload').setInputFiles({
+      name: 'three-revisions.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(other)),
+    });
+    await page.waitForFunction(() => document.querySelector('#source').options.length === 3);
+    await page.locator('#source').selectOption('third');
+    const summary = page.locator('#revisionTitle');
+    if ((await page.locator('#revisionPanel').getAttribute('open')) === null) await summary.click();
+    assert.match(await summary.innerText(), /1 条判断引用前序版本/);
+    assert.match(await page.locator('#revisionImpact').innerText(), /评审.md @ aaaaaaaaaa · L1–1 · 唯一匹配/);
+    await page.getByRole('button', {name: '换用新版引文，重新确认'}).click();
+    const afterRevision = JSON.parse(await download(page, '#backup')).findings[0];
+    assert.equal(afterRevision.status, 'open');
+    assert.equal(afterRevision.citations[0].source, 'third');
+    assert.equal(afterRevision.history[0].citations[0].source, originalSource.id);
+    assert.equal(afterRevision.history[0].decision, '调研负责人曾核对第一版');
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
       const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')]

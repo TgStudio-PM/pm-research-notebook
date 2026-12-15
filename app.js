@@ -135,7 +135,7 @@ function renderRevision() {
   const previous = book.sources.find((s) => s.id === next.revisionOf);
   const impact = Notebook.reviewRevision(book, previous.id, next.id);
   el('revisionTitle').textContent =
-    '相对「' + sourceLabel(previous) + '」的修订 · ' + impact.length + ' 条判断引用旧版';
+    '修订自「' + sourceLabel(previous) + '」 · ' + impact.length + ' 条判断引用前序版本';
   el('revisionImpact').replaceChildren(
     ...impact.map((row) => {
       const card = document.createElement('article'),
@@ -145,7 +145,10 @@ function renderRevision() {
       card.append(title);
       for (const r of row.refs) {
         const p = document.createElement('p');
-        p.textContent = r.state + ' · ' + Notebook.labels[r.role] + ' · ' + r.quote;
+        const material = book.sources.find((s) => s.id === r.source);
+        const [start, end] = Notebook.lines(material, r.oldStart, r.oldEnd);
+        p.textContent = sourceLabel(material) + ' · L' + start + '–' + end +
+          ' · ' + r.state + ' · ' + Notebook.labels[r.role] + ' · ' + r.quote;
         card.append(p);
       }
       open.textContent = '打开此判断';

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test'),
   assert = require('node:assert/strict');
-const { validate, rulesMarkdown } = require('../notebook');
+const { validate, brief, rulesMarkdown } = require('../notebook');
 const source = { id: 's', name: '签收走查', text: '签收后归档。' };
 const finding = {
   id: 'f',
@@ -30,4 +30,19 @@ test('未编号的已确认项需补齐，旧 JSON 仍能继续编辑', () => {
 test('规则编号与其他判断冲突或格式不符会拒绝', () => {
   assert.throws(() => validate({ ...book, findings: [finding, { ...finding, id: 'f2' }] }), /重复/);
   assert.throws(() => validate({ ...book, findings: [{ ...finding, ruleId: 'A | B' }] }), /编号/);
+});
+
+test('有反例和理由的不采纳判断可分享，且不进入已确认规则表', () => {
+  const rejected = {...finding, id: 'f2', ruleId: 'BR_02', claim: '可在签收前归档',
+    status: 'rejected', decision: '走查验证必须先签收'};
+  const review = {...book, findings: [finding, rejected]};
+  assert.throws(() => validate(review), /反例引文和评审说明/);
+  rejected.citations = [{...rejected.citations[0], role: 'challenges'}];
+  assert.throws(() => validate({...review, findings: [{...rejected, decision: ''}]}), /反例引文和评审说明/);
+  const report = brief(review, ['f2']);
+  assert.match(report, /不采纳 · 可在签收前归档/);
+  assert.match(report, /走查验证必须先签收/);
+  assert.match(report, /反例.*签收走查/);
+  assert.match(rulesMarkdown(review), /BR_01/);
+  assert.doesNotMatch(rulesMarkdown(review), /BR_02/);
 });

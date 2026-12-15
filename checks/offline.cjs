@@ -145,6 +145,27 @@ async function run(engine) {
     assert.equal(afterRevision.citations[0].source, 'third');
     assert.equal(afterRevision.history[0].citations[0].source, originalSource.id);
     assert.equal(afterRevision.history[0].decision, '调研负责人曾核对第一版');
+    await page.locator('#disposition').selectOption('rejected');
+    await page.locator('#decision').fill('保留走查发现的例外');
+    await page.getByRole('button', {name:'保存判断'}).click();
+    await page.getByRole('status').getByText(/需要反例引文和评审说明/).waitFor();
+    await page.locator('#disposition').selectOption('open');
+    await page.locator('#decision').fill('');
+    await page.locator('#source').selectOption('revised');
+    await page.locator('#reader').evaluate(el => el.setSelectionRange(0, el.value.length));
+    await page.locator('#role').selectOption('challenges');
+    await page.locator('#cite').click();
+    await page.locator('#disposition').selectOption('rejected');
+    await page.locator('#decision').fill('保留走查发现的例外');
+    await page.getByRole('button', {name:'保存判断'}).click();
+    const rejected = await download(page, '#exportFinding');
+    assert.match(rejected, /不采纳 · 仍依赖第一版的判断/);
+    assert.match(rejected, /保留走查发现的例外/);
+    await page.locator('#citations article').last().getByRole('button', {name:'移除此引用'}).click();
+    assert.equal(await page.locator('#disposition').inputValue(), 'open');
+    const reconsider = JSON.parse(await download(page, '#backup')).findings[0];
+    assert.equal(reconsider.history.at(-1).status, 'rejected');
+    assert.equal(reconsider.history.at(-1).citations.at(-1).role, 'challenges');
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
       const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')]

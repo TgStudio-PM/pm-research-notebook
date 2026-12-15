@@ -3,6 +3,7 @@
   'use strict';
   const empty = () => ({ schema: 1, title: '需求调研', sources: [], findings: [] });
   const labels = { supports: '支持', challenges: '反例', context: '背景' };
+  const statusLabels = { open: '待确认', confirmed: '已确认', rejected: '不采纳' };
   function repoPath(value) {
     if (
       typeof value !== 'string' ||
@@ -89,8 +90,9 @@
       (typeof f.ruleId !== 'string' || (f.ruleId && !/^[A-Za-z0-9][\w.-]*$/.test(f.ruleId)))
     )
       throw Error('规则编号应以字母或数字开头，可包含点、短横线及下划线');
-    if (!['open', 'confirmed'].includes(f.status)) throw Error('未知判断状态');
-    if (typeof f.decision !== 'string') throw Error('确认说明格式有误');
+    if (typeof f.status !== 'string' || !Object.hasOwn(statusLabels, f.status))
+      throw Error('未知判断状态');
+    if (typeof f.decision !== 'string') throw Error('评审说明格式有误');
     for (const c of arrayOfObjects(f.citations, '引文列表')) {
       const s = sources.get(c.source);
       if (!s) throw Error('引文所指材料缺失');
@@ -112,6 +114,11 @@
       (!f.citations.some((c) => c.role === 'supports') || !f.decision.trim())
     )
       throw Error('确认判断需要支持引文和确认说明');
+    if (
+      f.status === 'rejected' &&
+      (!f.citations.some((c) => c.role === 'challenges') || !f.decision.trim())
+    )
+      throw Error('标为不采纳需要反例引文和评审说明');
   }
   function snapshot(f) {
     return {
@@ -238,11 +245,11 @@
     const sources = new Map(book.sources.map((s) => [s.id, s]));
     for (const f of findings) {
       out.push(
-        '## ' + (f.status === 'confirmed' ? '已确认' : '待确认') + ' · ' + single(f.claim),
+        '## ' + statusLabels[f.status] + ' · ' + single(f.claim),
         ''
       );
       if (f.ruleId) out.push('规则编号　' + single(f.ruleId), '');
-      if (f.decision) out.push('确认或追问记录　' + single(f.decision), '');
+      if (f.decision) out.push('结论或追问记录　' + single(f.decision), '');
       if (!f.citations.length) out.push('待补充原文依据。', '');
       for (const c of f.citations) {
         const s = sources.get(c.source),
@@ -322,6 +329,7 @@
     empty,
     validate,
     labels,
+    statusLabels,
     lines,
     search,
     brief,

@@ -103,7 +103,7 @@ function renderHistory(f) {
         const card = document.createElement('article'),
           title = document.createElement('b'),
           note = document.createElement('p');
-        title.textContent = h.claim + ' · ' + (h.status === 'confirmed' ? '已确认' : '待确认');
+        title.textContent = h.claim + ' · ' + Notebook.statusLabels[h.status];
         note.textContent =
           new Date(h.at).toLocaleString() +
           ' · ' +
@@ -380,7 +380,7 @@ function update(change, note, after, keepPrevious = false) {
       const previous = originals.get(next.id);
       if (
         previous &&
-        (keepPrevious || previous.status === 'confirmed' || next.status === 'confirmed')
+        (keepPrevious || previous.status !== 'open' || next.status !== 'open')
       )
         Notebook.keepHistory(previous, next, note);
     }

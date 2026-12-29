@@ -55,6 +55,14 @@ test('从 UTF-8 文件建笔记、限制材料范围、核对候选并生成交�
   assert.deepEqual(copied.sources.map(item => item.id), ['S1']);
   assert.deepEqual(copied.findings.map(item => item.id), [next.findings[0].id]);
   assert.equal(run(['review-copy', 'next.json', 'review.json', next.findings[0].id], dir).status, 2);
+  copied.findings[0].decision = '请复核跨馆退回的情况';
+  await fs.writeFile(path.join(dir, 'feedback.json'), JSON.stringify(copied));
+  assert.match(run(['review-feedback', 'next.json', 'feedback.json'], dir).stdout, /待确认/);
+  assert.equal(run(['review-feedback', 'next.json', 'feedback.json', 'accepted.json', next.findings[0].id], dir).status, 0);
+  const accepted = JSON.parse(await fs.readFile(path.join(dir, 'accepted.json'), 'utf8'));
+  assert.equal(accepted.findings[0].decision, '请复核跨馆退回的情况');
+  assert.equal(accepted.findings[0].history.at(-1).decision, next.findings[0].decision);
+  assert.deepEqual(accepted.sources, next.sources);
   assert.equal(run(['add', 'next.json', 'proposal.json', 'next.json', '--replace'], dir).status, 0);
   assert.equal(
     JSON.parse(await fs.readFile(path.join(dir, 'next.json'), 'utf8')).findings.length,

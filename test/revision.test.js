@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test'),
   assert = require('node:assert/strict');
-const { validate, reviewRevision, moveReferences, keepHistory, reviewCopy } = require('../notebook');
+const { validate, reviewRevision, moveReferences, keepHistory, reviewCopy, reviewFeedback, applyReviewFeedback } = require('../notebook');
 function book(text = '补充说明\n同馆保留原编号') {
   const sources = [
     { id: 's1', name: '访谈初稿', text: '同馆保留原编号' },
@@ -117,4 +117,30 @@ test('可编辑评审副本保留引用与历史，不纳入其他判断或未�
   assert.equal(currentOnly.sources[0].revisionOf, undefined);
   assert.equal(b.sources[1].revisionOf, 's1');
   validate(currentOnly);
+});
+
+test('回传只合入未冲突且明确选择的判断，并保留主笔记的其他工作', () => {
+  const original = book();
+  original.findings.push({id:'f2', claim:'另一条待确认事项', status:'open', decision:'', citations:[]});
+  const returned = reviewCopy(original, ['f1', 'f2']);
+  returned.findings[0].decision = '第二位评审人核对通过';
+  returned.findings[1].decision = '副本里的意见';
+  original.findings[1].decision = '主笔记另有结论';
+  assert.deepEqual(reviewFeedback(original, returned).map(row => row.state), ['ready', 'conflict']);
+  assert.throws(() => applyReviewFeedback(original, returned, ['f1', 'f2']), /重新预览/);
+  assert.equal(original.findings[0].decision, '当班负责人确认');
+  const accepted = applyReviewFeedback(structuredClone(original), returned, ['f1']);
+  assert.equal(accepted.findings[0].decision, '第二位评审人核对通过');
+  assert.equal(accepted.findings[1].decision, '主笔记另有结论');
+  assert.equal(reviewFeedback(accepted, returned)[0].state, 'unchanged');
+});
+
+test('回传引用了新材料和不同的原文时提示核对', () => {
+  const original = book();
+  const feedback = reviewCopy(original, ['f1']);
+  feedback.sources[0].text += '另一段补充';
+  feedback.findings[0].decision = '需要复核';
+  assert.match(reviewFeedback(original, feedback)[0].detail, /缺失或内容不同/);
+  delete feedback.reviewHandoff;
+  assert.throws(() => reviewFeedback(original, feedback), /评审基线/);
 });

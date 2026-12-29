@@ -224,23 +224,29 @@
     if (findings.length !== findingIds.length) throw Error('判断编号不存在或重复');
     return findings;
   }
+  function editableFinding({ claim, ruleId, status, decision, citations }) {
+    return {
+      claim, ruleId: ruleId || '', status, decision,
+      citations: citations.map(({ source, start, end, quote, role }) => ({ source, start, end, quote, role })),
+    };
+  }
+  function editableHistory(history) {
+    return (history || []).map((entry) => ({ at: entry.at, reason: entry.reason, ...editableFinding(entry) }));
+  }
+  function findingVersion(finding) {
+    return JSON.stringify({ ...editableFinding(finding), history: editableHistory(finding.history) });
+  }
   function reviewCopy(book, findingIds) {
     validate(book);
-    const referenced = new Set();
-    const copyFinding = ({ claim, ruleId, status, decision, citations }) => ({
-      claim, ruleId, status, decision,
-      citations: citations.map(({ source, start, end, quote, role }) => {
-        referenced.add(source);
-        return { source, start, end, quote, role };
-      }),
-    });
-    const findings = findingsFor(book, findingIds).map((finding) => {
-      const copy = { id: finding.id, ...copyFinding(finding) };
-      if (finding.history) copy.history = finding.history.map((entry) => ({
-        at: entry.at, reason: entry.reason, ...copyFinding(entry),
-      }));
+    const chosen = findingsFor(book, findingIds);
+    const findings = chosen.map((finding) => {
+      const copy = { id: finding.id, ...editableFinding(finding) };
+      if (finding.history) copy.history = editableHistory(finding.history);
       return copy;
     });
+    const referenced = new Set(findings.flatMap((finding) =>
+      [finding, ...(finding.history || [])].flatMap(entry => entry.citations.map(({ source }) => source))
+    ));
     const sources = book.sources.filter(({ id }) => referenced.has(id)).map((source) => {
       const { id, name, text, revisionOf, origin } = source;
       const copy = { id, name, text };
@@ -248,7 +254,67 @@
       if (origin) copy.origin = { kind: origin.kind, path: origin.path, commit: origin.commit };
       return copy;
     });
-    return validate({ schema: book.schema, title: book.title, sources, findings });
+    const reviewHandoff = {
+      schema: 1,
+      title: book.title,
+      baseline: chosen.map((finding) => ({
+        id: finding.id, version: findingVersion(finding), current: JSON.stringify(editableFinding(finding)),
+      })),
+    };
+    return validate({ schema: book.schema, title: book.title, sources, findings, reviewHandoff });
+  }
+  function sameMaterial(left, right) {
+    return left && right && left.name === right.name && left.text === right.text &&
+      left.origin?.kind === right.origin?.kind && left.origin?.path === right.origin?.path &&
+      left.origin?.commit === right.origin?.commit;
+  }
+  function reviewFeedback(book, returned) {
+    validate(book);
+    validate(returned);
+    const handoff = returned.reviewHandoff;
+    if (handoff?.schema !== 1 || !Array.isArray(handoff.baseline) || !handoff.baseline.length)
+      throw Error('该文件缺少发出时的评审基线，请从支持接收反馈的版本生成副本');
+    if (handoff.title !== book.title || returned.title !== handoff.title)
+      throw Error('回传副本与当前调研题目不一致');
+    const ids = new Set();
+    for (const entry of handoff.baseline) {
+      if (typeof entry?.id !== 'string' || typeof entry.version !== 'string' ||
+          typeof entry.current !== 'string' || ids.has(entry.id))
+        throw Error('回传副本的评审基线格式有误');
+      ids.add(entry.id);
+    }
+    if (returned.findings.some(({ id }) => !ids.has(id)))
+      throw Error('回传文件含发出范围以外的判断，请使用原评审副本');
+    const originals = new Map(book.findings.map(finding => [finding.id, finding]));
+    const candidates = new Map(returned.findings.map(finding => [finding.id, finding]));
+    const materials = new Map(book.sources.map(source => [source.id, source]));
+    const submittedMaterials = new Map(returned.sources.map(source => [source.id, source]));
+    return handoff.baseline.map(({ id, version, current }) => {
+      const original = originals.get(id), candidate = candidates.get(id);
+      const row = { id, claim: candidate?.claim || original?.claim || id };
+      const conflict = (detail) => ({ ...row, state: 'conflict', detail });
+      if (!original || !candidate) return conflict('主笔记或副本缺少发出时的判断');
+      const incoming = editableFinding(candidate);
+      const submitted = JSON.stringify(incoming);
+      if (submitted === current) return { ...row, state: 'unchanged', detail: '副本没有更改判断' };
+      if (incoming.citations.some(({ source }) => !sameMaterial(materials.get(source), submittedMaterials.get(source))))
+        return conflict('回评使用了主笔记中缺失或内容不同的材料');
+      if (JSON.stringify(editableFinding(original)) === submitted)
+        return { ...row, state: 'unchanged', detail: '当前内容一致' };
+      if (findingVersion(original) !== version) return conflict('原判断在发出副本后已有变更');
+      if (incoming.ruleId && book.findings.some(f => f.id !== id && f.ruleId === incoming.ruleId))
+        return conflict('主笔记另一条判断已使用该规则编号');
+      return { ...row, state: 'ready', detail: statusLabels[incoming.status], incoming };
+    });
+  }
+  function applyReviewFeedback(book, returned, ids) {
+    const selected = findingsFor(book, ids);
+    const ready = new Map(reviewFeedback(book, returned).filter(row => row.state === 'ready').map(row => [row.id, row]));
+    for (const id of ids) {
+      if (!ready.has(id)) throw Error('所选反馈已变化，请重新预览');
+    }
+    for (const finding of selected) Object.assign(finding, ready.get(finding.id).incoming);
+    return validate(book);
   }
   function brief(book, findingIds) {
     validate(book);
@@ -364,6 +430,8 @@
     search,
     brief,
     reviewCopy,
+    reviewFeedback,
+    applyReviewFeedback,
     rulesMarkdown,
     keepHistory,
     reviewRevision,

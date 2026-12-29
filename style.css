@@ -174,7 +174,8 @@ summary:focus-visible {
     font-size: 0.85rem;
   }
 }
-#assistantPanel {
+#assistantPanel,
+#feedbackPanel {
   margin-top: 20px;
   padding: 16px;
   background: #fffefb;
@@ -184,7 +185,8 @@ summary:focus-visible {
   margin: 12px 0;
   border: 1px solid #d6d1c9;
 }
-#assistantPanel label {
+#assistantPanel label,
+#feedbackPanel label {
   display: flex;
   flex-wrap: wrap;
   overflow-wrap: anywhere;

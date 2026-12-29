@@ -84,4 +84,32 @@ test('读取提交快照而非工作树，原文、提交、路径可随候选�
   await assert.rejects(reviseSources(tampered,temp,'HEAD',['S1']), /与记录的提交不一致/);
   await assert.rejects(reviseSources(book,temp,'HEAD',['S1','S1']), /不重复/);
 
+  const movedPath = 'review/交付 规则.md';
+  await fs.mkdir(path.join(temp, 'review'));
+  await fs.writeFile(path.join(temp, file), revised.text);
+  git('mv', '--', file, movedPath);
+  git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','rename unchanged material');
+  await fs.writeFile(path.join(temp, movedPath), '尚未提交的新路径修改');
+  await assert.rejects(reviseSources(newer.book, temp, 'HEAD', [revised.id]), /找不到普通文件/);
+  await assert.rejects(reviseSources(newer.book, temp, 'HEAD', [revised.id], {newPath:'../other.md'}), /相对路径/);
+  await assert.rejects(reviseSources(newer.book, temp, 'HEAD', ['S1', revised.id], {newPath:movedPath}), /请选择一份/);
+
+  const input = path.join(temp, 'before-rename.json');
+  const output = path.join(temp, 'after-rename.json');
+  await fs.writeFile(input, JSON.stringify(newer.book));
+  const cli = path.resolve(__dirname, '..', 'cli.js');
+  const log = execFileSync(process.execPath, ['--', cli, 'revise-git', input, output, temp, 'HEAD',
+    revised.id, '--new-path', movedPath], { encoding: 'utf8', windowsHide: true });
+  assert.ok(log.includes(file + ' → ' + movedPath));
+  const moved = JSON.parse(await fs.readFile(output, 'utf8'));
+  const reopened = moved.sources.at(-1);
+  assert.deepEqual(moved.sources.slice(0, -1), newer.book.sources);
+  assert.deepEqual(moved.findings, newer.book.findings);
+  assert.deepEqual(reopened.origin, {kind:'git', path:movedPath, commit:git('rev-parse','HEAD').trim()});
+  assert.equal(reopened.text, revised.text);
+  assert.equal(reopened.revisionOf, revised.id);
+  assert.equal(Notebook.reviewRevision(moved, revised.id, reopened.id).length, 1);
+  assert.deepEqual((await reviseSources(moved, temp, 'HEAD', [revised.id], {newPath:movedPath})).book, moved);
+  assert.equal(await fs.readFile(path.join(temp, movedPath), 'utf8'), '尚未提交的新路径修改');
+
 });

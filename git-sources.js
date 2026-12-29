@@ -43,9 +43,11 @@ async function readSources(repo, ref, paths) {
   }
   return sources;
 }
-async function reviseSources(book, repo, ref, ids) {
+async function reviseSources(book, repo, ref, ids, { newPath } = {}) {
   validate(book);
   if (!ids.length || new Set(ids).size !== ids.length) throw Error('请提供不重复的原材料编号');
+  if (newPath !== undefined && ids.length !== 1)
+    throw Error('指定新路径时请选择一份原材料');
   const originals = ids.map(id => {
     const source = book.sources.find(s => s.id === id);
     if (!source?.origin) throw Error(id + ' 不是带提交来源的材料');
@@ -54,7 +56,7 @@ async function reviseSources(book, repo, ref, ids) {
   const paths = originals.map(s => s.origin.path);
   if (new Set(paths).size !== paths.length) throw Error('同一路径请选择一个原版本');
   // Resolve a moving branch once so all new snapshots refer to one commit.
-  const targets = await readSources(repo, ref, paths);
+  const targets = await readSources(repo, ref, newPath === undefined ? paths : [newPath]);
   const updated = structuredClone(book);
   const taken = new Set(book.sources.map(s => s.id));
   let serial = 1;
@@ -63,13 +65,15 @@ async function reviseSources(book, repo, ref, ids) {
     const next = targets[i], path = source.origin.path;
     const [old] = await readSources(repo, source.origin.commit, [path]);
     if (old.text !== source.text) throw Error(path + ' 的笔记原文与记录的提交不一致');
-    if (next.text === source.text) {
+    const targetPath = next.origin.path;
+    const renamed = targetPath !== path;
+    if (!renamed && next.text === source.text) {
       changes.push({from: source.id, path, state: '正文相同'});
       continue;
     }
     const existing = updated.sources.find(s => s.revisionOf === source.id &&
-      s.origin?.path === path && s.origin.commit === next.origin.commit);
-    if (existing && existing.text !== next.text) throw Error(path + ' 的已有修订与提交原文不一致');
+      s.origin?.path === targetPath && s.origin.commit === next.origin.commit);
+    if (existing && existing.text !== next.text) throw Error(targetPath + ' 的已有修订与提交原文不一致');
     let revised = existing;
     if (!revised) {
       while (taken.has('S' + serial)) serial++;
@@ -77,8 +81,12 @@ async function reviseSources(book, repo, ref, ids) {
       taken.add(revised.id);
       updated.sources.push(revised);
     }
-    changes.push({from: source.id, to: revised.id, path, state: existing ? '已有修订' : '新增修订',
-      affected: reviewRevision(updated, source.id, revised.id).length});
+    changes.push({
+      from: source.id, to: revised.id, path: targetPath,
+      ...(renamed ? { previousPath: path } : {}),
+      state: existing ? '已有修订' : '新增修订',
+      affected: reviewRevision(updated, source.id, revised.id).length,
+    });
   }
   return {book: validate(updated), commit: targets[0].origin.commit, changes};
 }

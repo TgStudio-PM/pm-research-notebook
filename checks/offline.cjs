@@ -164,8 +164,17 @@ async function run(engine) {
     await page.locator('#citations article').last().getByRole('button', {name:'移除此引用'}).click();
     assert.equal(await page.locator('#disposition').inputValue(), 'open');
     const reconsider = JSON.parse(await download(page, '#backup')).findings[0];
+    assert.equal(reconsider.decision, '');
     assert.equal(reconsider.history.at(-1).status, 'rejected');
+    assert.equal(reconsider.history.at(-1).decision, '保留走查发现的例外');
     assert.equal(reconsider.history.at(-1).citations.at(-1).role, 'challenges');
+    await page.locator('#decision').fill('需要下一班确认原始记录');
+    await page.getByRole('button', {name:'保存判断'}).click();
+    await page.locator('#reader').evaluate(el => el.setSelectionRange(0, el.value.length));
+    await page.locator('#cite').click();
+    const reopened = JSON.parse(await download(page, '#backup')).findings[0];
+    assert.equal(reopened.status, 'open');
+    assert.equal(reopened.decision, '需要下一班确认原始记录');
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
       const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')]

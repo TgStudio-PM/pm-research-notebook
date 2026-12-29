@@ -181,6 +181,10 @@ function renderRevision() {
     })
   );
 }
+function reopenAfterCitationEdit(finding) {
+  if (finding.status !== 'open') finding.decision = '';
+  finding.status = 'open';
+}
 function renderFinding() {
   const f = finding();
   renderHistory(f);
@@ -207,7 +211,7 @@ function renderFinding() {
         update((draft) => {
           const target = draft.findings.find((item) => item.id === activeFinding);
           target.citations.splice(index, 1);
-          target.status = 'open';
+          reopenAfterCitationEdit(target);
         }, '引文已移除，判断待确认。');
       item.append(q, locate, ' ', remove);
       return item;
@@ -508,7 +512,7 @@ el('cite').onclick = () => {
     )
       throw Error('这段原文已经按该关系引用。');
     target.citations.push({ source: activeSource, start, end, quote, role });
-    target.status = 'open';
+    reopenAfterCitationEdit(target);
   }, '引文已加入，判断待确认。');
 };
 function download(name, type, content) {

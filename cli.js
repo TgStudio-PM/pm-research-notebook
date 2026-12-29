@@ -15,6 +15,7 @@ const help = `需求调研笔记 · 本地命令行
   node cli.js add <笔记.json> <候选.json> <新笔记.json> [--task 调研任务.md]
   node cli.js brief <笔记.json> <评审稿.md> [--findings 判断编号 ...]
   node cli.js review-copy <笔记.json> <评审副本.json> <判断编号> [...]
+  node cli.js review-feedback <原笔记.json> <回传副本.json> [<输出.json> <判断编号> ...]
   node cli.js rules <笔记.json> <业务规则.md>
 
 输出文件默认须为新路径。显式添加 --replace 可替换输出。
@@ -121,7 +122,7 @@ async function main(argv) {
     }
     return;
   }
-  if (!['list', 'prepare', 'preview', 'add', 'brief', 'review-copy', 'rules'].includes(command))
+  if (!['list', 'prepare', 'preview', 'add', 'brief', 'review-copy', 'review-feedback', 'rules'].includes(command))
     throw Error('未知命令 ' + command);
   const limits = {
     list: [1, 2],
@@ -130,6 +131,7 @@ async function main(argv) {
     add: [3, 3],
     brief: [2, Infinity],
     'review-copy': [3, Infinity],
+    'review-feedback': [2, Infinity],
     rules: [2, 2],
   };
   count(args, ...limits[command]);
@@ -165,6 +167,22 @@ async function main(argv) {
     const copy = Notebook.reviewCopy(book, args.slice(2));
     await write(args[1], stringify(copy), replace);
     console.log('已写入 ' + args[1] + '，含 ' + copy.findings.length + ' 条判断及 ' + copy.sources.length + ' 份所引材料。');
+    return;
+  }
+  if (command === 'review-feedback') {
+    const returned = await json(args[1]);
+    if (args.length === 2) {
+      for (const row of Notebook.reviewFeedback(book, returned))
+        console.log(row.id + '\t' + row.claim + '\t' + row.detail);
+      return;
+    }
+    const ids = args.slice(3);
+    const next = Notebook.applyReviewFeedback(structuredClone(book), returned, ids);
+    for (const id of ids) Notebook.keepHistory(
+      book.findings.find(f => f.id === id), next.findings.find(f => f.id === id), '合入评审反馈'
+    );
+    await write(args[2], stringify(next), replace);
+    console.log('已合入 ' + ids.length + ' 条评审反馈，写入 ' + args[2]);
     return;
   }
   if (command === 'brief' || command === 'rules') {

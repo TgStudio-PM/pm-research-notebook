@@ -9,6 +9,8 @@ let book = Notebook.empty(),
 let storageBaseline = null;
 let proposals = [];
 let previewRequest = 0;
+let feedbackRequest = 0;
+let activeFeedback;
 const msg = (text) => {
   el('status').textContent = text;
 };
@@ -239,6 +241,8 @@ function render() {
   search();
   renderTaskSources();
   clearProposals();
+  clearFeedback();
+  el('feedbackFile').value = '';
 }
 function renderTaskSources() {
   const previous = new Set(
@@ -356,6 +360,63 @@ el('acceptProposals').onclick = () => {
     () => {
       activeFinding = findings[0].id;
     }
+  );
+};
+function clearFeedback() {
+  feedbackRequest++;
+  activeFeedback = undefined;
+  el('feedbackPreview').replaceChildren();
+  el('applyFeedback').hidden = true;
+}
+el('feedbackFile').onchange = async () => {
+  const file = el('feedbackFile').files[0];
+  clearFeedback();
+  if (!file) return;
+  const request = feedbackRequest;
+  try {
+    const returned = JSON.parse(await readTextFile(file));
+    if (request !== feedbackRequest) return;
+    const rows = Notebook.reviewFeedback(book, returned);
+    activeFeedback = returned;
+    el('feedbackPreview').replaceChildren(...rows.map((row) => {
+      const article = document.createElement('article');
+      const label = document.createElement(row.state === 'ready' ? 'label' : 'b');
+      if (row.state === 'ready') {
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = row.id;
+        label.append(box);
+      }
+      label.append(row.claim + ' · ' + row.detail);
+      article.append(label);
+      if (row.incoming?.decision) {
+        const explanation = document.createElement('p');
+        explanation.textContent = row.incoming.decision;
+        article.append(explanation);
+      }
+      return article;
+    }));
+    const ready = rows.filter(row => row.state === 'ready').length;
+    el('applyFeedback').hidden = !ready;
+    msg('回传副本中有 ' + ready + ' 条判断可以合入。');
+  } catch (error) {
+    if (request === feedbackRequest) msg('无法接收评审反馈。' + error.message);
+  } finally {
+    if (request === feedbackRequest) el('feedbackFile').value = '';
+  }
+};
+el('applyFeedback').onclick = () => {
+  if (!activeFeedback || !savedForAction()) return;
+  const ids = Array.from(el('feedbackPreview').querySelectorAll('input:checked'), el => el.value);
+  if (!ids.length) {
+    msg('请勾选要合入的判断。');
+    return;
+  }
+  update(
+    draft => Notebook.applyReviewFeedback(draft, activeFeedback, ids),
+    '已合入 ' + ids.length + ' 条评审反馈。',
+    () => { activeFinding = ids[0]; },
+    true
   );
 };
 function persist(note) {

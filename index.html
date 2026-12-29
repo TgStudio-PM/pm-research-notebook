@@ -107,6 +107,13 @@
           </details>
         </section>
       </div>
+      <details id="feedbackPanel">
+        <summary>接收同事的评审反馈</summary>
+        <p>选择对方评审后保存的 JSON 副本，核对需要合入的判断。</p>
+        <label>回传副本<input id="feedbackFile" type="file" accept=".json" /></label>
+        <div id="feedbackPreview"></div>
+        <button id="applyFeedback" type="button" hidden>合入勾选的评审反馈</button>
+      </details>
       <details id="assistantPanel">
         <summary>交给 Coding Agent 起草判断</summary>
         <p>

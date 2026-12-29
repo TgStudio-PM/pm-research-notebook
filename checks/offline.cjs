@@ -69,6 +69,34 @@ async function run(engine) {
     assert.deepEqual(editable.findings.map(f => f.id), [active]);
     const referenced = new Set(editable.findings[0].citations.map(c => c.source));
     assert.deepEqual(editable.sources.map(s => s.id), saved.sources.filter(s => referenced.has(s.id)).map(s => s.id));
+    const reviewer = await browser.newPage({offline:true});
+    await reviewer.goto(pathToFileURL(entry).href);
+    await reviewer.locator('#upload').setInputFiles({
+      name:'review-copy.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(editable)),
+    });
+    await reviewer.locator('#finding').selectOption(active);
+    await reviewer.locator('#decision').fill('对方已核对转交流水。');
+    await reviewer.getByRole('button', {name:'保存判断'}).click();
+    const returned = await download(reviewer, '#backup');
+    await reviewer.close();
+    await page.getByText('接收同事的评审反馈', {exact:true}).click();
+    const pickFeedback = () => page.locator('#feedbackFile').setInputFiles({
+      name:'feedback.json', mimeType:'application/json', buffer:Buffer.from(returned),
+    });
+    await pickFeedback();
+    await page.locator('#feedbackPreview input').check();
+    await page.getByRole('button', {name:'合入勾选的评审反馈'}).click();
+    assert.equal(await page.locator('#decision').inputValue(), '对方已核对转交流水。');
+    assert.equal(await page.locator('#finding option').count(), 2);
+    const afterFeedback = JSON.parse(await download(page, '#backup'));
+    assert.equal(afterFeedback.findings.find(f => f.id === active).history.at(-1).decision,
+      saved.findings.find(f => f.id === active).decision);
+    await page.locator('#decision').fill('主笔记又完成一轮走查。');
+    await page.getByRole('button', {name:'保存判断'}).click();
+    await pickFeedback();
+    await page.locator('#feedbackPreview').getByText(/原判断在发出副本后已有变更/).waitFor();
+    assert.ok(await page.locator('#applyFeedback').isHidden());
+    assert.equal(await page.locator('#decision').inputValue(), '主笔记又完成一轮走查。');
     const lines = Array.from({length: 121}, (_, i) => '跨页样本 ' + (i + 1));
     saved.sources.push({id: 'long-record', name: '班次访谈', text: lines.join('\n')});
     await page.reload();

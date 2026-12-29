@@ -75,15 +75,43 @@ async function run(engine) {
       name:'review-copy.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(editable)),
     });
     await reviewer.locator('#finding').selectOption(active);
+    const sourceUsed = editable.sources.find(s => s.id === editable.findings[0].citations[0].source);
+    const additional = sourceUsed.text;
+    assert.ok(!editable.findings[0].citations.some(c => c.quote === additional));
+    await reviewer.locator('#source').selectOption(sourceUsed.id);
+    await reviewer.locator('#reader').evaluate((reader, quote) => {
+      const start = reader.value.indexOf(quote);
+      reader.focus();
+      reader.setSelectionRange(start, start + quote.length);
+    }, additional);
+    await reviewer.locator('#role').selectOption('context');
+    await reviewer.locator('#cite').click();
+    await reviewer.locator('#editClaim').fill('跨馆归还须单独建立转交流水。');
     await reviewer.locator('#decision').fill('对方已核对转交流水。');
     await reviewer.getByRole('button', {name:'保存判断'}).click();
     const returned = await download(reviewer, '#backup');
+    assert.ok(JSON.parse(returned).findings[0].citations.some(c => c.quote === additional && c.role === 'context'),
+      '回传稿的引文应含新选取的背景原文，实际为 ' + JSON.stringify(JSON.parse(returned).findings[0].citations));
     await reviewer.close();
     await page.getByText('接收同事的评审反馈', {exact:true}).click();
     const pickFeedback = () => page.locator('#feedbackFile').setInputFiles({
       name:'feedback.json', mimeType:'application/json', buffer:Buffer.from(returned),
     });
     await pickFeedback();
+    await page.getByText('核对修改内容', {exact:true}).click();
+    const comparison = page.locator('#feedbackPreview details');
+    const originalFinding = saved.findings.find(f => f.id === active);
+    await comparison.getByText(originalFinding.claim, {exact:true}).waitFor();
+    await comparison.getByText('跨馆归还须单独建立转交流水。', {exact:true}).waitFor();
+    await comparison.getByText('对方已核对转交流水。', {exact:true}).waitFor();
+    const displayed = await comparison.locator('blockquote').allTextContents();
+    assert.ok(displayed.includes(additional), '回传对照应展示逐字引文，实际为 ' + JSON.stringify(displayed));
+    assert.ok(await comparison.locator('blockquote').filter({hasText:additional}).first().isVisible());
+    assert.match(await comparison.innerText(), /背景 · .* · L\d+/);
+    assert.equal(await comparison.getByRole('heading', {name:'评审状态'}).count(), 0);
+    await page.setViewportSize({width:390,height:800});
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.setViewportSize({width:1100,height:800});
     await page.locator('#feedbackPreview input').check();
     await page.getByRole('button', {name:'合入勾选的评审反馈'}).click();
     assert.equal(await page.locator('#decision').inputValue(), '对方已核对转交流水。');

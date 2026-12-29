@@ -14,6 +14,7 @@ const help = `需求调研笔记 · 本地命令行
   node cli.js preview <笔记.json> <候选.json> [--task 调研任务.md]
   node cli.js add <笔记.json> <候选.json> <新笔记.json> [--task 调研任务.md]
   node cli.js brief <笔记.json> <评审稿.md> [--findings 判断编号 ...]
+  node cli.js review-copy <笔记.json> <评审副本.json> <判断编号> [...]
   node cli.js rules <笔记.json> <业务规则.md>
 
 输出文件默认须为新路径。显式添加 --replace 可替换输出。
@@ -120,7 +121,7 @@ async function main(argv) {
     }
     return;
   }
-  if (!['list', 'prepare', 'preview', 'add', 'brief', 'rules'].includes(command))
+  if (!['list', 'prepare', 'preview', 'add', 'brief', 'review-copy', 'rules'].includes(command))
     throw Error('未知命令 ' + command);
   const limits = {
     list: [1, 2],
@@ -128,6 +129,7 @@ async function main(argv) {
     preview: [2, 2],
     add: [3, 3],
     brief: [2, Infinity],
+    'review-copy': [3, Infinity],
     rules: [2, 2],
   };
   count(args, ...limits[command]);
@@ -157,6 +159,12 @@ async function main(argv) {
       throw Error('选择了不存在的材料编号，请先用 list 核对');
     await write(args[1], await Proposals.task(book, ids), replace);
     console.log('已写入任务 ' + args[1]);
+    return;
+  }
+  if (command === 'review-copy') {
+    const copy = Notebook.reviewCopy(book, args.slice(2));
+    await write(args[1], stringify(copy), replace);
+    console.log('已写入 ' + args[1] + '，含 ' + copy.findings.length + ' 条判断及 ' + copy.sources.length + ' 份所引材料。');
     return;
   }
   if (command === 'brief' || command === 'rules') {

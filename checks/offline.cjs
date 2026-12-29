@@ -65,6 +65,10 @@ async function run(engine) {
     assert.match(oneFinding, /选定判断 1 条/);
     assert.ok(oneFinding.includes(saved.findings.find(f => f.id === active).claim));
     assert.ok(!oneFinding.includes(saved.findings.find(f => f.id !== active).claim));
+    const editable = JSON.parse(await download(page, '#copyFinding'));
+    assert.deepEqual(editable.findings.map(f => f.id), [active]);
+    const referenced = new Set(editable.findings[0].citations.map(c => c.source));
+    assert.deepEqual(editable.sources.map(s => s.id), saved.sources.filter(s => referenced.has(s.id)).map(s => s.id));
     const lines = Array.from({length: 121}, (_, i) => '跨页样本 ' + (i + 1));
     saved.sources.push({id: 'long-record', name: '班次访谈', text: lines.join('\n')});
     await page.reload();

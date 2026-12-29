@@ -39,6 +39,8 @@
 
 要把一条判断交给负责该需求的同事，选中判断后点「导出当前判断」。Markdown 保留课题题目、当前判断、确认说明和所引原文，包括反例及其行号。顶部「导出评审稿」仍导出全部判断。命令行用 `node cli.js list notebook.json --findings` 查看判断编号，再用 `node cli.js brief notebook.json review.md --findings F1 F2` 选择一条或多条，编号以实际输出为准。
 
+需要由同事接着评审某条判断时，可下载「可编辑的判断副本」并把 JSON 交给对方。文件保留原判断编号、评审历史和其中所引材料的完整原文。对方可用「恢复笔记」打开它。只涉及未收录材料的修订关系在副本中省略。命令行可用 `node cli.js review-copy notebook.json review.json F1 F2` 导出多条，先用 `list --findings` 核对编号。
+
 **输入与判断边界**　材料来自使用者主动粘贴，关键词检索针对本笔记的原文。判断由评审人提出并确认。导出的 JSON 含完整材料，Markdown 含选用的原文，请按接收范围选择。
 
 ## 开发与复验

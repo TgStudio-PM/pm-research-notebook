@@ -217,15 +217,45 @@
     }
     return hits;
   }
+  function findingsFor(book, findingIds) {
+    if (!Array.isArray(findingIds) || !findingIds.length) throw Error('请至少选择一条判断');
+    const ids = new Set(findingIds);
+    const findings = book.findings.filter((finding) => ids.has(finding.id));
+    if (findings.length !== findingIds.length) throw Error('判断编号不存在或重复');
+    return findings;
+  }
+  function reviewCopy(book, findingIds) {
+    validate(book);
+    const referenced = new Set();
+    const copyFinding = ({ claim, ruleId, status, decision, citations }) => ({
+      claim, ruleId, status, decision,
+      citations: citations.map(({ source, start, end, quote, role }) => {
+        referenced.add(source);
+        return { source, start, end, quote, role };
+      }),
+    });
+    const findings = findingsFor(book, findingIds).map((finding) => {
+      const copy = { id: finding.id, ...copyFinding(finding) };
+      if (finding.history) copy.history = finding.history.map((entry) => ({
+        at: entry.at, reason: entry.reason, ...copyFinding(entry),
+      }));
+      return copy;
+    });
+    const sources = book.sources.filter(({ id }) => referenced.has(id)).map((source) => {
+      const { id, name, text, revisionOf, origin } = source;
+      const copy = { id, name, text };
+      if (revisionOf && referenced.has(revisionOf)) copy.revisionOf = revisionOf;
+      if (origin) copy.origin = { kind: origin.kind, path: origin.path, commit: origin.commit };
+      return copy;
+    });
+    return validate({ schema: book.schema, title: book.title, sources, findings });
+  }
   function brief(book, findingIds) {
     validate(book);
     let findings = book.findings;
     let scope = '材料 ' + book.sources.length + ' 份，判断 ' + findings.length + ' 条。';
     if (findingIds !== undefined) {
-      if (!Array.isArray(findingIds) || !findingIds.length) throw Error('请至少选择一条判断');
-      const ids = new Set(findingIds);
-      findings = findings.filter(f => ids.has(f.id));
-      if (findings.length !== findingIds.length) throw Error('判断编号不存在或重复');
+      findings = findingsFor(book, findingIds);
       const cited = new Set(findings.flatMap(f => f.citations.map(c => c.source)));
       scope = '选定判断 ' + findings.length + ' 条，引用材料 ' + cited.size + ' 份。';
     }
@@ -333,6 +363,7 @@
     lines,
     search,
     brief,
+    reviewCopy,
     rulesMarkdown,
     keepHistory,
     reviewRevision,

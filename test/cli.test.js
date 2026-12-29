@@ -50,6 +50,11 @@ test('从 UTF-8 文件建笔记、限制材料范围、核对候选并生成交�
   assert.equal(run(['brief', 'next.json', 'absent.md', '--findings', 'missing'], dir).status, 2);
   assert.equal(run(['brief', 'next.json', 'absent.md', '--findings'], dir).status, 2);
   assert.equal(run(['rules', 'next.json', 'rules.md'], dir).status, 2);
+  assert.equal(run(['review-copy', 'next.json', 'review.json', next.findings[0].id], dir).status, 0);
+  const copied = JSON.parse(await fs.readFile(path.join(dir, 'review.json'), 'utf8'));
+  assert.deepEqual(copied.sources.map(item => item.id), ['S1']);
+  assert.deepEqual(copied.findings.map(item => item.id), [next.findings[0].id]);
+  assert.equal(run(['review-copy', 'next.json', 'review.json', next.findings[0].id], dir).status, 2);
   assert.equal(run(['add', 'next.json', 'proposal.json', 'next.json', '--replace'], dir).status, 0);
   assert.equal(
     JSON.parse(await fs.readFile(path.join(dir, 'next.json'), 'utf8')).findings.length,

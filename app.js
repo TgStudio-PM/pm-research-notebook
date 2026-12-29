@@ -190,6 +190,8 @@ function renderFinding() {
   renderHistory(f);
   el('review').hidden = !f;
   el('exportFinding').hidden = !f;
+  el('copyFinding').hidden = !f;
+  el('copyScope').hidden = !f;
   el('editClaim').value = f?.claim || '';
   el('ruleId').value = f?.ruleId || '';
   el('decision').value = f?.decision || '';
@@ -533,6 +535,12 @@ el('export').onclick = () => {
 el('exportFinding').onclick = () => {
   if (savedForAction() && finding())
     download('research-finding.md', 'text/markdown;charset=utf-8', Notebook.brief(book, [activeFinding]));
+};
+el('copyFinding').onclick = () => {
+  if (!savedForAction() || !finding()) return;
+  const copy = Notebook.reviewCopy(book, [activeFinding]);
+  download('research-review-copy.json', 'application/json', JSON.stringify(copy, null, 2));
+  msg('已生成可编辑副本，含当前判断、评审历史和 ' + copy.sources.length + ' 份所引材料。');
 };
 el('exportRules').onclick = () => {
   if (!savedForAction()) return;

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test'),
   assert = require('node:assert/strict');
-const { validate, reviewRevision, moveReferences, keepHistory } = require('../notebook');
+const { validate, reviewRevision, moveReferences, keepHistory, reviewCopy } = require('../notebook');
 function book(text = '补充说明\n同馆保留原编号') {
   const sources = [
     { id: 's1', name: '访谈初稿', text: '同馆保留原编号' },
@@ -91,4 +91,30 @@ test('最新修订能发现还留在更早版本的引文，并区分同源的�
   assert.equal(b.findings[0].history[0].citations[0].source, 's1');
   assert.equal(b.findings[0].status, 'open');
   validate(b);
+});
+
+test('可编辑评审副本保留引用与历史，不纳入其他判断或未引用材料', () => {
+  const b = book();
+  const previous = structuredClone(b.findings[0]);
+  moveReferences(b, 'f1', 's1', 's2');
+  keepHistory(previous, b.findings[0], '切换材料版本');
+  b.sources.push({id:'unrelated', name:'另一份材料', text:'未选材料'});
+  b.findings.push({id:'f2', claim:'另一个判断', status:'open', decision:'', citations:[]});
+  b.findings[0].extra = '备忘扩展';
+  b.sources[1].extra = '无关数据';
+  const copy = reviewCopy(b, ['f1']);
+  assert.equal(copy.findings.length, 1);
+  assert.deepEqual(copy.sources.map(s => s.id), ['s1', 's2']);
+  assert.equal(copy.sources[1].revisionOf, 's1');
+  assert.equal(copy.findings[0].history[0].decision, previous.decision);
+  assert.equal(copy.findings[0].history[0].citations[0].source, 's1');
+  assert.ok(!JSON.stringify(copy).includes('无关数据'));
+  assert.ok(!JSON.stringify(copy).includes('备忘扩展'));
+  assert.throws(() => reviewCopy(b, ['f1', 'f1']), /重复/);
+  b.findings[0].history = [];
+  const currentOnly = reviewCopy(b, ['f1']);
+  assert.deepEqual(currentOnly.sources.map(s => s.id), ['s2']);
+  assert.equal(currentOnly.sources[0].revisionOf, undefined);
+  assert.equal(b.sources[1].revisionOf, 's1');
+  validate(currentOnly);
 });

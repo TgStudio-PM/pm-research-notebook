@@ -193,6 +193,42 @@ summary:focus-visible {
   align-items: baseline;
   gap: 8px;
 }
+#feedbackPreview article + article {
+  margin-top: 16px;
+  border-top: 1px solid #e0d9d1;
+}
+.feedback-comparison {
+  margin-bottom: 12px;
+}
+.feedback-comparison h3 {
+  margin-bottom: 6px;
+  font-size: 1rem;
+}
+.feedback-values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.feedback-values > div {
+  padding: 10px;
+  border: 1px solid #d6d1c9;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+.feedback-values p,
+.feedback-values blockquote {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}
+.feedback-values blockquote {
+  padding-left: 8px;
+  border-left: 2px solid #b8b4bc;
+}
+@media (max-width: 650px) {
+  .feedback-values {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 #assistantPanel .actions {
   margin: 12px 0;
 }

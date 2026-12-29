@@ -299,12 +299,13 @@
       if (submitted === current) return { ...row, state: 'unchanged', detail: '副本没有更改判断' };
       if (incoming.citations.some(({ source }) => !sameMaterial(materials.get(source), submittedMaterials.get(source))))
         return conflict('回评使用了主笔记中缺失或内容不同的材料');
-      if (JSON.stringify(editableFinding(original)) === submitted)
+      const previous = editableFinding(original);
+      if (JSON.stringify(previous) === submitted)
         return { ...row, state: 'unchanged', detail: '当前内容一致' };
       if (findingVersion(original) !== version) return conflict('原判断在发出副本后已有变更');
       if (incoming.ruleId && book.findings.some(f => f.id !== id && f.ruleId === incoming.ruleId))
         return conflict('主笔记另一条判断已使用该规则编号');
-      return { ...row, state: 'ready', detail: statusLabels[incoming.status], incoming };
+      return { ...row, state: 'ready', detail: statusLabels[incoming.status], previous, incoming };
     });
   }
   function applyReviewFeedback(book, returned, ids) {

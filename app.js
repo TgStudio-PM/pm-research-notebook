@@ -368,6 +368,55 @@ function clearFeedback() {
   el('feedbackPreview').replaceChildren();
   el('applyFeedback').hidden = true;
 }
+function feedbackComparison({ previous, incoming }) {
+  const detail = document.createElement('details');
+  const heading = document.createElement('summary');
+  heading.textContent = '核对修改内容';
+  detail.className = 'feedback-comparison';
+  detail.append(heading);
+  const fields = [
+    ['claim', '判断'],
+    ['ruleId', '规则编号'],
+    ['status', '评审状态'],
+    ['decision', '评审说明'],
+    ['citations', '原文引文'],
+  ];
+  for (const [key, label] of fields) {
+    if (JSON.stringify(previous[key]) === JSON.stringify(incoming[key])) continue;
+    const field = document.createElement('section');
+    const name = document.createElement('h3');
+    const columns = document.createElement('div');
+    name.textContent = label;
+    columns.className = 'feedback-values';
+    for (const [title, value] of [['主笔记', previous[key]], ['回传副本', incoming[key]]]) {
+      const column = document.createElement('div');
+      const side = document.createElement('b');
+      side.textContent = title;
+      column.append(side);
+      if (key === 'citations' && value.length) {
+        for (const citation of value) {
+          const source = book.sources.find(s => s.id === citation.source);
+          const [start, end] = Notebook.lines(source, citation.start, citation.end);
+          const address = document.createElement('p');
+          const quote = document.createElement('blockquote');
+          address.textContent = Notebook.labels[citation.role] + ' · ' + sourceLabel(source) +
+            ' · L' + start + (start === end ? '' : '–L' + end);
+          quote.textContent = citation.quote;
+          column.append(address, quote);
+        }
+      } else {
+        const text = document.createElement('p');
+        text.textContent = (key === 'status' ? Notebook.statusLabels[value] :
+          key === 'citations' ? '无引文' : value) || '留空';
+        column.append(text);
+      }
+      columns.append(column);
+    }
+    field.append(name, columns);
+    detail.append(field);
+  }
+  return detail;
+}
 el('feedbackFile').onchange = async () => {
   const file = el('feedbackFile').files[0];
   clearFeedback();
@@ -389,11 +438,7 @@ el('feedbackFile').onchange = async () => {
       }
       label.append(row.claim + ' · ' + row.detail);
       article.append(label);
-      if (row.incoming?.decision) {
-        const explanation = document.createElement('p');
-        explanation.textContent = row.incoming.decision;
-        article.append(explanation);
-      }
+      if (row.state === 'ready') article.append(feedbackComparison(row));
       return article;
     }));
     const ready = rows.filter(row => row.state === 'ready').length;

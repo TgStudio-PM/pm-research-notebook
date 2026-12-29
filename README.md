@@ -78,7 +78,11 @@ node cli.js add workflow.json examples/workflow-candidates.json reviewed-workflo
 node cli.js revise-git reviewed-workflow.json next-review.json ../PM-product-workflow main S1
 ```
 
-命令从 Git 核对旧提交的原文，再读取目标提交中的同一路径。正文变化时增加修订，统计仍引用该修订链上任一前序版本的判断。打开修订影响可核对各引文原先的提交号与行号。原有引文和决定保留，打开新笔记后可选择新材料逐条复核。重复导入同一修订会复用已有快照。文件更名或删除时，命令显示缺失路径并保留原笔记。
+命令从 Git 核对旧提交的原文，再读取目标提交中的同一路径。正文变化时增加修订，统计仍引用该修订链上任一前序版本的判断。打开修订影响可核对各引文原先的提交号与行号。原有引文和决定保留，打开新笔记后可选择新材料逐条复核。重复导入同一修订会复用已有快照。文件移动或改名时，可为一份原材料显式给出它在目标提交中的新路径。即使正文未改，仍会保存一份带新路径和提交号的修订快照；旧引用保持原位置。目标提交中没有该路径时，原笔记仍可继续使用。
+
+```
+node cli.js revise-git reviewed-workflow.json moved-review.json ../PM-product-workflow main S1 --new-path "docs/新的路径.md"
+```
 
 可在 [PM-product-workflow](https://github.com/TgStudio-PM/PM-product-workflow) 的「明确需求、查影响」阶段使用。项目采用 [MIT 许可证](LICENSE)。
 

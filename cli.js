@@ -8,7 +8,7 @@ const Proposals = require('./proposals');
 const help = `需求调研笔记 · 本地命令行
   node cli.js init <调研题目> <新笔记.json> <材料.txt或.md> [...]
   node cli.js init-git <调研题目> <新笔记.json> <本地仓库> <提交或标签> <仓库内文档路径> [...]
-  node cli.js revise-git <原笔记.json> <新笔记.json> <本地仓库> <提交或标签> <原材料编号> [...]
+  node cli.js revise-git <原笔记.json> <新笔记.json> <本地仓库> <提交或标签> <原材料编号> [...] [--new-path 新路径]
   node cli.js list <笔记.json> [--findings]
   node cli.js prepare <笔记.json> <调研任务.md> <材料编号> [...]
   node cli.js preview <笔记.json> <候选.json> [--task 调研任务.md]
@@ -113,12 +113,18 @@ async function main(argv) {
   if (command === 'revise-git') {
     count(args, 5, Infinity);
     const [input, dest, repo, ref, ...ids] = args;
-    const result = await require('./git-sources').reviseSources(await json(input), repo, ref, ids);
+    let newPath;
+    if (ids.at(-2) === '--new-path') {
+      newPath = ids.pop();
+      ids.pop();
+    } else if (ids.includes('--new-path')) throw Error('请在原材料编号后填写 --new-path 和新路径');
+    const result = await require('./git-sources').reviseSources(await json(input), repo, ref, ids, { newPath });
     await write(dest, stringify(result.book), replace);
     console.log('已核对提交 ' + result.commit + '，输出 ' + dest);
     for (const item of result.changes) {
       const detail = item.to ? ' → ' + item.to + '，影响 ' + item.affected + ' 条判断' : '';
-      console.log(item.path + ' · ' + item.state + ' · ' + item.from + detail);
+      const location = item.previousPath ? item.previousPath + ' → ' + item.path : item.path;
+      console.log(location + ' · ' + item.state + ' · ' + item.from + detail);
     }
     return;
   }

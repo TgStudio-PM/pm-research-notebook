@@ -76,6 +76,16 @@
                 placeholder="例如 续借应保留原借阅记录" /></label
             ><button>建立判断</button>
           </form>
+          <div class="finding-filters">
+            <label>查找判断<input type="search" id="findingQuery" placeholder="规则编号或关键词" /></label>
+            <label>筛选判断状态<select id="findingStatus">
+              <option value="">全部状态</option>
+              <option value="open">待确认</option>
+              <option value="confirmed">已确认</option>
+              <option value="rejected">不采纳</option>
+            </select></label>
+          </div>
+          <p id="findingMatches" aria-live="polite" hidden></p>
           <label>当前判断<select id="finding"></select></label>
           <div id="citations"></div>
           <form id="review">

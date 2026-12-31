@@ -234,3 +234,18 @@ summary:focus-visible {
 #assistantPanel .actions {
   margin: 12px 0;
 }
+
+.finding-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr);
+  gap: 0.75rem;
+}
+#findingMatches {
+  margin: 0.2rem 0;
+}
+@media (max-width: 440px) {
+  .finding-filters {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

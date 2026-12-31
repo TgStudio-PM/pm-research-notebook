@@ -175,6 +175,7 @@ summary:focus-visible {
   }
 }
 #assistantPanel,
+#reviewBundlePanel,
 #feedbackPanel {
   margin-top: 20px;
   padding: 16px;
@@ -186,6 +187,7 @@ summary:focus-visible {
   border: 1px solid #d6d1c9;
 }
 #assistantPanel label,
+#reviewBundlePanel label,
 #feedbackPanel label {
   display: flex;
   flex-wrap: wrap;

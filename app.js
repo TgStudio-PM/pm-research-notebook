@@ -240,6 +240,7 @@ function render() {
   renderFinding();
   search();
   renderTaskSources();
+  renderReviewBundle();
   clearProposals();
   clearFeedback();
   el('feedbackFile').value = '';
@@ -261,6 +262,28 @@ function renderTaskSources() {
   );
   if (!book.sources.length) el('taskSources').textContent = '添加材料后可选择本次调研范围。';
 }
+function selectedReviewFindings() {
+  return Array.from(el('reviewBundleFindings').querySelectorAll('input:checked'), node => node.value);
+}
+function renderReviewBundle() {
+  const panel = el('reviewBundlePanel');
+  const list = el('reviewBundleFindings');
+  const previous = new Set(selectedReviewFindings());
+  panel.hidden = book.findings.length < 2;
+  list.replaceChildren(...book.findings.map(finding => {
+    const label = document.createElement('label');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.value = finding.id;
+    check.checked = previous.has(finding.id);
+    label.append(check, [finding.ruleId, finding.claim].filter(Boolean).join(' · '));
+    return label;
+  }));
+  el('copyReviewBundle').disabled = !selectedReviewFindings().length;
+}
+el('reviewBundleFindings').onchange = () => {
+  el('copyReviewBundle').disabled = !selectedReviewFindings().length;
+};
 function clearProposals() {
   previewRequest++;
   proposals = [];
@@ -642,12 +665,17 @@ el('exportFinding').onclick = () => {
   if (savedForAction() && finding())
     download('research-finding.md', 'text/markdown;charset=utf-8', Notebook.brief(book, [activeFinding]));
 };
-el('copyFinding').onclick = () => {
-  if (!savedForAction() || !finding()) return;
-  const copy = Notebook.reviewCopy(book, [activeFinding]);
+function downloadReviewCopy(ids) {
+  if (!ids.length || !savedForAction()) return;
+  const copy = Notebook.reviewCopy(book, ids);
   download('research-review-copy.json', 'application/json', JSON.stringify(copy, null, 2));
-  msg('已生成可编辑副本，含当前判断、评审历史和 ' + copy.sources.length + ' 份所引材料。');
+  msg('已生成可编辑副本，含 ' + copy.findings.length + ' 条判断、评审历史和 ' +
+    copy.sources.length + ' 份所引材料。');
+}
+el('copyFinding').onclick = () => {
+  if (finding()) downloadReviewCopy([activeFinding]);
 };
+el('copyReviewBundle').onclick = () => downloadReviewCopy(selectedReviewFindings());
 el('exportRules').onclick = () => {
   if (!savedForAction()) return;
   try {
@@ -666,6 +694,7 @@ function replace(next, note) {
     return;
   book = structuredClone(next);
   el('taskSources').replaceChildren();
+  el('reviewBundleFindings').replaceChildren();
   el('originalTask').value = '';
   el('clearTask').hidden = true;
   el('proposalFile').value = '';

@@ -60,6 +60,24 @@ async function run(engine) {
     );
     const saved = JSON.parse(await download(page, '#backup'));
     assert.equal(saved.findings.length, 2);
+    const sendPanel = page.locator('#reviewBundlePanel');
+    await sendPanel.locator('summary').click();
+    const sendOptions = sendPanel.locator('input');
+    assert.equal(await sendOptions.count(), 2);
+    assert.ok(await page.locator('#copyReviewBundle').isDisabled());
+    await sendOptions.first().check();
+    await sendOptions.last().check();
+    const shipment = JSON.parse(await download(page, '#copyReviewBundle'));
+    assert.deepEqual(shipment.findings.map(f => f.id), saved.findings.map(f => f.id));
+    assert.deepEqual(shipment.reviewHandoff.baseline.map(f => f.id), saved.findings.map(f => f.id));
+    const batchRecipient = await browser.newPage({ offline: true });
+    await batchRecipient.goto(pathToFileURL(entry).href);
+    await batchRecipient.locator('#upload').setInputFiles({
+      name: 'batch-review.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(shipment)),
+    });
+    await batchRecipient.getByRole('status').getByText(/笔记已导入/).waitFor();
+    assert.equal(await batchRecipient.locator('#finding option').count(), 2);
+    await batchRecipient.close();
     const active = await page.locator('#finding').inputValue();
     const oneFinding = await download(page, '#exportFinding');
     assert.match(oneFinding, /选定判断 1 条/);
@@ -127,7 +145,6 @@ async function run(engine) {
     assert.equal(await page.locator('#decision').inputValue(), '主笔记又完成一轮走查。');
     const lines = Array.from({length: 121}, (_, i) => '跨页样本 ' + (i + 1));
     saved.sources.push({id: 'long-record', name: '班次访谈', text: lines.join('\n')});
-    await page.reload();
     await page.locator('#upload').setInputFiles({
       name: 'reviewed.json',
       mimeType: 'application/json',
@@ -137,6 +154,8 @@ async function run(engine) {
       document.getElementById('status').textContent.includes('已导入')
     );
     assert.equal(await page.locator('#finding option').count(), 2);
+    assert.equal(await sendPanel.locator('input:checked').count(), 0);
+    assert.ok(await page.locator('#copyReviewBundle').isDisabled());
     await page.locator('#query').fill('跨页样本');
     assert.equal(await page.locator('#hits button').count(), 60);
     await page.getByRole('button', {name: '下一页匹配'}).click();
@@ -151,7 +170,8 @@ async function run(engine) {
     await page.locator('#query').fill('不匹配字符');
     assert.equal(await page.locator('#hitRange').innerText(), '无匹配行。');
     // Different notebooks can use the same local material IDs.
-    await page.locator('#assistantPanel > summary').click();
+    if (await page.locator('#assistantPanel').getAttribute('open') === null)
+      await page.locator('#assistantPanel > summary').click();
     const chosen = page.locator('#taskSources input').first();
     await chosen.check();
     await page.locator('#originalTask').setInputFiles(original);

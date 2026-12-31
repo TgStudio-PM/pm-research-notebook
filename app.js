@@ -160,7 +160,7 @@ function renderRevision() {
           return;
         }
         activeFinding = row.id;
-        el('finding').value = row.id;
+        renderFindingChoices();
         renderFinding();
         el('editClaim').focus();
       };
@@ -222,12 +222,34 @@ function renderFinding() {
     })
   );
 }
+function renderFindingChoices() {
+  const query = el('findingQuery').value.trim().toLowerCase();
+  const status = el('findingStatus').value;
+  const matches = book.findings.filter(item =>
+    (!status || item.status === status) &&
+    (!query || [item.ruleId || '', item.id, item.claim, item.decision]
+      .some(field => field.toLowerCase().includes(query)))
+  );
+  const current = finding();
+  const outside = current && !matches.includes(current);
+  const items = outside ? [current, ...matches] : matches;
+  options(el('finding'), items, item =>
+    [item.ruleId, item.claim].filter(Boolean).join(' · ') +
+      (outside && item === current ? '（当前判断）' : ''),
+    activeFinding, '请先建立判断'
+  );
+  const statusLine = el('findingMatches');
+  statusLine.hidden = !query && !status;
+  statusLine.textContent = '找到 ' + matches.length + ' 条判断。' +
+    (outside ? '当前打开的判断保留在编辑区。' : '');
+}
+
 function render() {
   if (!source()) activeSource = book.sources[0]?.id || '';
   if (!finding()) activeFinding = book.findings[0]?.id || '';
   el('title').value = book.title;
   options(el('source'), book.sources, sourceLabel, activeSource, '请先添加材料');
-  options(el('finding'), book.findings, f => f.claim, activeFinding, '请先建立判断');
+  renderFindingChoices();
   el('reader').value = source()?.text || '';
   const oldRevision = el('revisionOf').value;
   el('revisionOf').replaceChildren(
@@ -621,6 +643,8 @@ el('source').onchange = () => {
   el('reader').value = source().text;
   renderRevision();
 };
+el('findingQuery').oninput = renderFindingChoices;
+el('findingStatus').onchange = renderFindingChoices;
 el('finding').onchange = () => {
   if (dirtyReview()) {
     el('finding').value = activeFinding;
@@ -628,6 +652,7 @@ el('finding').onchange = () => {
     return;
   }
   activeFinding = el('finding').value;
+  renderFindingChoices();
   renderFinding();
 };
 el('query').oninput = () => { matchPage = 0; search(); };
@@ -713,6 +738,8 @@ function replace(next, note) {
   el('addSource').reset();
   el('addFinding').reset();
   el('query').value = '';
+  el('findingQuery').value = '';
+  el('findingStatus').value = '';
   render();
   persist(note);
 }

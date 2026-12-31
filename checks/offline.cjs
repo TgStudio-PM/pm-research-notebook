@@ -60,6 +60,42 @@ async function run(engine) {
     );
     const saved = JSON.parse(await download(page, '#backup'));
     assert.equal(saved.findings.length, 2);
+    const filterPage = await browser.newPage({offline:true, viewport:{width:390,height:844}});
+    try {
+      filterPage.on('dialog', dialog => dialog.accept());
+      await filterPage.goto(pathToFileURL(entry).href);
+      const quote = '按同一个编号继续处理续借。';
+      const queue = {schema:1,title:'核对待确认规则',sources:[{id:'S',name:'研判材料',text:quote}],findings:[
+        {id:'Q1',ruleId:'BR-801',claim:'续借沿用编号',status:'confirmed',decision:'已经核对原文',
+          citations:[{source:'S',start:0,end:quote.length,quote,role:'supports'}]},
+        {id:'Q2',ruleId:'BR-802',claim:'跨馆退回待查',status:'open',decision:'等待柜台答复',citations:[]},
+      ]};
+      const restoreQueue = (book) => filterPage.locator('#upload').setInputFiles({
+        name:'review-queue.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(book)),
+      });
+      await restoreQueue(queue);
+      await filterPage.locator('#editClaim').waitFor();
+      await filterPage.locator('#decision').fill('尚未保存的补充意见');
+      await filterPage.getByLabel('查找判断').fill('BR-802');
+      await filterPage.getByLabel('筛选判断状态').selectOption('open');
+      await filterPage.locator('#findingMatches').getByText(/找到 1 条判断/).waitFor();
+      assert.equal(await filterPage.locator('#finding').inputValue(), 'Q1');
+      assert.equal(await filterPage.locator('#finding option').count(), 2);
+      await filterPage.locator('#finding').selectOption('Q2');
+      assert.equal(await filterPage.locator('#finding').inputValue(), 'Q1');
+      assert.equal(await filterPage.locator('#decision').inputValue(), '尚未保存的补充意见');
+      await filterPage.getByRole('button', {name:'保存判断',exact:true}).click();
+      await filterPage.locator('#finding').selectOption('Q2');
+      assert.equal(await filterPage.locator('#editClaim').inputValue(), '跨馆退回待查');
+      assert.equal(await filterPage.locator('#finding option').count(), 1);
+      assert.ok(await filterPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await restoreQueue({...queue,title:'另一份核对笔记'});
+      await filterPage.waitForFunction(() => document.querySelector('#title').value === '另一份核对笔记');
+      assert.equal(await filterPage.getByLabel('查找判断').inputValue(), '');
+      assert.equal(await filterPage.getByLabel('筛选判断状态').inputValue(), '');
+    } finally {
+      await filterPage.close();
+    }
     const sendPanel = page.locator('#reviewBundlePanel');
     await sendPanel.locator('summary').click();
     const sendOptions = sendPanel.locator('input');

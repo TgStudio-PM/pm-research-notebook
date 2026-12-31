@@ -320,6 +320,14 @@
     for (const finding of selected) Object.assign(finding, ready.get(finding.id).incoming);
     return validate(book);
   }
+  const markdownEscape = (s) =>
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/([\\`*_{}\[\]()#+.!|~-])/g, '\\$1');
+  const markdownSingle = (s) => markdownEscape(s.replace(/\s+/g, ' ').trim());
+
   function brief(book, findingIds) {
     validate(book);
     let findings = book.findings;
@@ -329,15 +337,8 @@
       const cited = new Set(findings.flatMap(f => f.citations.map(c => c.source)));
       scope = '选定判断 ' + findings.length + ' 条，引用材料 ' + cited.size + ' 份。';
     }
-    const escape = (s) =>
-      s
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/([\\`*_{}\[\]()#+.!|~-])/g, '\\$1');
-    const single = (s) => escape(s.replace(/\s+/g, ' ').trim());
     const out = [
-      '# ' + single(book.title),
+      '# ' + markdownSingle(book.title),
       '',
       scope,
       '',
@@ -345,11 +346,11 @@
     const sources = new Map(book.sources.map((s) => [s.id, s]));
     for (const f of findings) {
       out.push(
-        '## ' + statusLabels[f.status] + ' · ' + single(f.claim),
+        '## ' + statusLabels[f.status] + ' · ' + markdownSingle(f.claim),
         ''
       );
-      if (f.ruleId) out.push('规则编号　' + single(f.ruleId), '');
-      if (f.decision) out.push('结论或追问记录　' + single(f.decision), '');
+      if (f.ruleId) out.push('规则编号　' + markdownSingle(f.ruleId), '');
+      if (f.decision) out.push('结论或追问记录　' + markdownSingle(f.decision), '');
       if (!f.citations.length) out.push('待补充原文依据。', '');
       for (const c of f.citations) {
         const s = sources.get(c.source),
@@ -358,7 +359,7 @@
           '**' +
             labels[c.role] +
             '**　' +
-            single(s.name) +
+            markdownSingle(s.name) +
             '（材料 ' +
             (book.sources.indexOf(s) + 1) +
             '），第 ' +
@@ -366,11 +367,48 @@
             '–' +
             b +
             ' 行' +
-            (s.origin ? ' · ' + single(originLabel(s)) : ''),
+            (s.origin ? ' · ' + markdownSingle(originLabel(s)) : ''),
           '',
-          ...c.quote.split('\n').map((line) => '> ' + escape(line)),
+          ...c.quote.split('\n').map((line) => '> ' + markdownEscape(line)),
           ''
         );
+      }
+    }
+    return out.join('\n');
+  }
+  function revisionImpactMarkdown(book, toId) {
+    validate(book);
+    const sources = new Map(book.sources.map(source => [source.id, source]));
+    const next = sources.get(toId);
+    if (!next?.revisionOf) throw Error('请选择带有前一版的修订材料');
+    const previous = sources.get(next.revisionOf);
+    const impact = reviewRevision(book, previous.id, next.id);
+    const findings = new Map(book.findings.map(finding => [finding.id, finding]));
+    const source = (item) => markdownSingle(
+      item.name + ' [' + item.id + ']' + (item.origin ? ' · ' + originLabel(item) : '')
+    );
+    const out = [
+      '# 材料修订影响 · ' + markdownSingle(book.title), '',
+      '- 直接前版　' + source(previous),
+      '- 当前修订　' + source(next),
+      '- 当前仍引用前序版本的判断　' + impact.length + ' 条',
+      '',
+    ];
+    if (!impact.length) out.push('没有需要核对的当前引用。', '');
+    for (const row of impact) {
+      const f = findings.get(row.id);
+      out.push('## ' + markdownSingle((f.ruleId ? f.ruleId + ' · ' : '') + f.claim), '',
+        '判断编号　' + markdownSingle(row.id) + ' · ' + statusLabels[row.status], '');
+      for (const ref of row.refs) {
+        const prior = sources.get(ref.source);
+        const priorLines = lines(prior, ref.oldStart, ref.oldEnd).join('–');
+        out.push('- ' + labels[ref.role] + ' · ' + source(prior) + ' L' + priorLines +
+          ' · ' + ref.state);
+        if (ref.start !== null) {
+          const newLines = lines(next, ref.start, ref.end).join('–');
+          out.push('  - 当前修订位置　L' + newLines);
+        }
+        out.push('', ...ref.quote.split('\n').map(line => '> ' + markdownEscape(line)), '');
       }
     }
     return out.join('\n');
@@ -437,6 +475,7 @@
     reviewFeedback,
     applyReviewFeedback,
     rulesMarkdown,
+    revisionImpactMarkdown,
     keepHistory,
     reviewRevision,
     moveReferences,

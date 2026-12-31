@@ -9,6 +9,7 @@ const help = `需求调研笔记 · 本地命令行
   node cli.js init <调研题目> <新笔记.json> <材料.txt或.md> [...]
   node cli.js init-git <调研题目> <新笔记.json> <本地仓库> <提交或标签> <仓库内文档路径> [...]
   node cli.js revise-git <原笔记.json> <新笔记.json> <本地仓库> <提交或标签> <原材料编号> [...] [--new-path 新路径]
+  node cli.js revision-impact <笔记.json> <影响报告.md> <修订材料编号>
   node cli.js list <笔记.json> [--findings]
   node cli.js prepare <笔记.json> <调研任务.md> <材料编号> [...]
   node cli.js preview <笔记.json> <候选.json> [--task 调研任务.md]
@@ -128,7 +129,7 @@ async function main(argv) {
     }
     return;
   }
-  if (!['list', 'prepare', 'preview', 'add', 'brief', 'review-copy', 'review-feedback', 'rules'].includes(command))
+  if (!['list', 'prepare', 'preview', 'add', 'brief', 'review-copy', 'review-feedback', 'rules', 'revision-impact'].includes(command))
     throw Error('未知命令 ' + command);
   const limits = {
     list: [1, 2],
@@ -139,6 +140,7 @@ async function main(argv) {
     'review-copy': [3, Infinity],
     'review-feedback': [2, Infinity],
     rules: [2, 2],
+    'revision-impact': [3, 3],
   };
   count(args, ...limits[command]);
   const book = Notebook.validate(await json(args[0]));
@@ -189,6 +191,11 @@ async function main(argv) {
     );
     await write(args[2], stringify(next), replace);
     console.log('已合入 ' + ids.length + ' 条评审反馈，写入 ' + args[2]);
+    return;
+  }
+  if (command === 'revision-impact') {
+    await write(args[1], Notebook.revisionImpactMarkdown(book, args[2]), replace);
+    console.log('已写入 ' + args[1]);
     return;
   }
   if (command === 'brief' || command === 'rules') {

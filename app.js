@@ -391,10 +391,15 @@ function clearFeedback() {
   el('feedbackPreview').replaceChildren();
   el('applyFeedback').hidden = true;
 }
-function feedbackComparison({ previous, incoming }) {
+function feedbackComparison({ previous, incoming, state, materialChanges = [] }, returnedSources) {
+  const changedMaterials = new Set(materialChanges);
+  const sides = [
+    { title: '主笔记', fields: previous, sources: new Map(book.sources.map(source => [source.id, source])) },
+    { title: '回传副本', fields: incoming, sources: returnedSources },
+  ];
   const detail = document.createElement('details');
   const heading = document.createElement('summary');
-  heading.textContent = '核对修改内容';
+  heading.textContent = state === 'conflict' ? '核对冲突内容' : '核对修改内容';
   detail.className = 'feedback-comparison';
   detail.append(heading);
   const fields = [
@@ -405,25 +410,28 @@ function feedbackComparison({ previous, incoming }) {
     ['citations', '原文引文'],
   ];
   for (const [key, label] of fields) {
-    if (JSON.stringify(previous[key]) === JSON.stringify(incoming[key])) continue;
+    const materialChanged = key === 'citations' && changedMaterials.size > 0;
+    if (!materialChanged && JSON.stringify(previous[key]) === JSON.stringify(incoming[key])) continue;
     const field = document.createElement('section');
     const name = document.createElement('h3');
     const columns = document.createElement('div');
     name.textContent = label;
     columns.className = 'feedback-values';
-    for (const [title, value] of [['主笔记', previous[key]], ['回传副本', incoming[key]]]) {
+    for (const { title, fields, sources } of sides) {
+      const value = fields[key];
       const column = document.createElement('div');
       const side = document.createElement('b');
       side.textContent = title;
       column.append(side);
       if (key === 'citations' && value.length) {
         for (const citation of value) {
-          const source = book.sources.find(s => s.id === citation.source);
+          const source = sources.get(citation.source);
           const [start, end] = Notebook.lines(source, citation.start, citation.end);
           const address = document.createElement('p');
           const quote = document.createElement('blockquote');
           address.textContent = Notebook.labels[citation.role] + ' · ' + sourceLabel(source) +
-            ' · L' + start + (start === end ? '' : '–L' + end);
+            ' · L' + start + (start === end ? '' : '–L' + end) +
+            (changedMaterials.has(citation.source) ? ' · 材料快照需核对' : '');
           quote.textContent = citation.quote;
           column.append(address, quote);
         }
@@ -450,6 +458,7 @@ el('feedbackFile').onchange = async () => {
     if (request !== feedbackRequest) return;
     const rows = Notebook.reviewFeedback(book, returned);
     activeFeedback = returned;
+    const returnedSources = new Map(returned.sources.map(source => [source.id, source]));
     el('feedbackPreview').replaceChildren(...rows.map((row) => {
       const article = document.createElement('article');
       const label = document.createElement(row.state === 'ready' ? 'label' : 'b');
@@ -461,7 +470,7 @@ el('feedbackFile').onchange = async () => {
       }
       label.append(row.claim + ' · ' + row.detail);
       article.append(label);
-      if (row.state === 'ready') article.append(feedbackComparison(row));
+      if (row.previous && row.incoming) article.append(feedbackComparison(row, returnedSources));
       return article;
     }));
     const ready = rows.filter(row => row.state === 'ready').length;

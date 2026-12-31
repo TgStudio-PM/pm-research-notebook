@@ -292,14 +292,17 @@
     return handoff.baseline.map(({ id, version, current }) => {
       const original = originals.get(id), candidate = candidates.get(id);
       const row = { id, claim: candidate?.claim || original?.claim || id };
-      const conflict = (detail) => ({ ...row, state: 'conflict', detail });
-      if (!original || !candidate) return conflict('主笔记或副本缺少发出时的判断');
+      if (!original || !candidate)
+        return { ...row, state: 'conflict', detail: '主笔记或副本缺少发出时的判断' };
       const incoming = editableFinding(candidate);
       const submitted = JSON.stringify(incoming);
       if (submitted === current) return { ...row, state: 'unchanged', detail: '副本没有更改判断' };
-      if (incoming.citations.some(({ source }) => !sameMaterial(materials.get(source), submittedMaterials.get(source))))
-        return conflict('回评使用了主笔记中缺失或内容不同的材料');
       const previous = editableFinding(original);
+      const materialChanges = [...new Set(incoming.citations.map(citation => citation.source))]
+        .filter(source => !sameMaterial(materials.get(source), submittedMaterials.get(source)));
+      const conflict = (detail) => ({ ...row, state: 'conflict', detail, previous, incoming, materialChanges });
+      if (materialChanges.length)
+        return conflict('回评使用了主笔记中缺失或内容不同的材料');
       if (JSON.stringify(previous) === submitted)
         return { ...row, state: 'unchanged', detail: '当前内容一致' };
       if (findingVersion(original) !== version) return conflict('原判断在发出副本后已有变更');

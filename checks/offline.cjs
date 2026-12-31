@@ -141,6 +141,20 @@ async function run(engine) {
     await page.getByRole('button', {name:'保存判断'}).click();
     await pickFeedback();
     await page.locator('#feedbackPreview').getByText(/原判断在发出副本后已有变更/).waitFor();
+    await page.getByText('核对冲突内容', {exact:true}).click();
+    const conflictDetails = page.locator('#feedbackPreview details');
+    await conflictDetails.getByText('主笔记又完成一轮走查。', {exact:true}).waitFor();
+    await conflictDetails.getByText('对方已核对转交流水。', {exact:true}).waitFor();
+    assert.ok(await page.locator('#applyFeedback').isHidden());
+    const revisedPacket = JSON.parse(returned);
+    revisedPacket.sources[0].name = '同事保留的独立走查快照';
+    await page.locator('#feedbackFile').setInputFiles({
+      name:'feedback-other-material.json', mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify(revisedPacket)),
+    });
+    await page.locator('#feedbackPreview').getByText(/回评使用了主笔记中缺失或内容不同的材料/).waitFor();
+    await page.getByText('核对冲突内容', {exact:true}).click();
+    await conflictDetails.getByText(/同事保留的独立走查快照.*材料快照需核对/).first().waitFor();
     assert.ok(await page.locator('#applyFeedback').isHidden());
     assert.equal(await page.locator('#decision').inputValue(), '主笔记又完成一轮走查。');
     const lines = Array.from({length: 121}, (_, i) => '跨页样本 ' + (i + 1));

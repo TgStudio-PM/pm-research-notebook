@@ -269,6 +269,11 @@ async function run(engine) {
     if ((await page.locator('#revisionPanel').getAttribute('open')) === null) await summary.click();
     assert.match(await summary.innerText(), /1 条判断引用前序版本/);
     assert.match(await page.locator('#revisionImpact').innerText(), /评审.md @ aaaaaaaaaa · L1–1 · 唯一匹配/);
+    const impactReport = await download(page, '#exportRevisionImpact');
+    assert.match(impactReport, /仍依赖第一版的判断/);
+    assert.match(impactReport, /a{40}/);
+    assert.match(impactReport, /c{40}/);
+    assert.match(impactReport, /当前修订位置　L1–1/);
     await page.getByRole('button', {name: '换用新版引文，重新确认'}).click();
     const afterRevision = JSON.parse(await download(page, '#backup')).findings[0];
     assert.equal(afterRevision.status, 'open');

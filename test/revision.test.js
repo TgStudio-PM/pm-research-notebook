@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test'),
   assert = require('node:assert/strict');
-const { validate, reviewRevision, moveReferences, keepHistory, reviewCopy, reviewFeedback, applyReviewFeedback } = require('../notebook');
+const { validate, reviewRevision, revisionImpactMarkdown, moveReferences, keepHistory, reviewCopy, reviewFeedback, applyReviewFeedback } = require('../notebook');
 function book(text = '补充说明\n同馆保留原编号') {
   const sources = [
     { id: 's1', name: '访谈初稿', text: '同馆保留原编号' },
@@ -143,4 +143,26 @@ test('回传引用了新材料和不同的原文时提示核对', () => {
   assert.match(reviewFeedback(original, feedback)[0].detail, /缺失或内容不同/);
   delete feedback.reviewHandoff;
   assert.throws(() => reviewFeedback(original, feedback), /评审基线/);
+});
+
+test('修订影响报告列出早期来源和唯一新位置，避免把无关材料写入', () => {
+  const b = book('中间版本没有保留原句');
+  b.sources[0].origin = {kind:'git',path:'docs/before.md',commit:'a'.repeat(40)};
+  b.sources.push(
+    {id:'s3',name:'第三版',text:'新版说明\n同馆保留原编号',revisionOf:'s2'},
+    {id:'other',name:'无关材料',text:'不在发送范围内'},
+  );
+  const before = structuredClone(b);
+  const report = revisionImpactMarkdown(b,'s3');
+  assert.match(report,/docs\/before\\\.md @ a{40}/);
+  assert.match(report,/访谈核对稿/);
+  assert.match(report,/当前修订位置　L2–2/);
+  assert.match(report,/> 同馆保留原编号/);
+  assert.ok(!report.includes('不在发送范围内'));
+  assert.deepEqual(b,before);
+  b.sources[2].text += '。同馆保留原编号';
+  const ambiguous = revisionImpactMarkdown(b,'s3');
+  assert.match(ambiguous,/原文重复/);
+  assert.ok(!ambiguous.includes('当前修订位置'));
+  assert.throws(() => revisionImpactMarkdown(b,'s1'), /带有前一版/);
 });

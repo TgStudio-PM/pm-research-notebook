@@ -43,6 +43,15 @@ test('从 UTF-8 文件建笔记、限制材料范围、核对候选并生成交�
   const next = JSON.parse(await fs.readFile(path.join(dir, 'next.json'), 'utf8'));
   assert.equal(next.findings[0].status, 'open');
   assert.equal(next.findings.length, 1);
+  const withRevision = structuredClone(next);
+  withRevision.sources.push({id:'S3',name:'核对稿',text:'同馆沿用编号',revisionOf:'S1'});
+  await fs.writeFile(path.join(dir,'revision.json'), JSON.stringify(withRevision));
+  assert.equal(run(['revision-impact','revision.json','impact.md','S3'],dir).status, 0);
+  const impact = await fs.readFile(path.join(dir,'impact.md'),'utf8');
+  assert.match(impact,/L2–2/);
+  assert.match(impact,/当前修订位置　L1–1/);
+  assert.ok(!impact.includes('未选材料'));
+  assert.equal(run(['revision-impact','revision.json','bad.md','S1'],dir).status, 2);
   assert.equal(run(['brief', 'next.json', 'brief.md'], dir).status, 0);
   assert.match(await fs.readFile(path.join(dir, 'brief.md'), 'utf8'), /待确认/);
   assert.match(run(['list', 'next.json', '--findings'], dir).stdout, /同馆保留编号/);

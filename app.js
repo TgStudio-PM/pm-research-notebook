@@ -710,6 +710,12 @@ el('copyFinding').onclick = () => {
   if (finding()) downloadReviewCopy([activeFinding]);
 };
 el('copyReviewBundle').onclick = () => downloadReviewCopy(selectedReviewFindings());
+el('exportRevisionImpact').onclick = () => {
+  if (!savedForAction() || !source()?.revisionOf) return;
+  const content = Notebook.revisionImpactMarkdown(book, activeSource);
+  download('research-revision-impact.md', 'text/markdown;charset=utf-8', content);
+  msg('已导出当前修订的影响清单。');
+};
 el('exportRules').onclick = () => {
   if (!savedForAction()) return;
   try {
